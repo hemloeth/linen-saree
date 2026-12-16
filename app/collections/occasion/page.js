@@ -4,7 +4,7 @@ import CollectionPageView from "@/components/CollectionPageView";
 
 export const metadata = {
   title: "Shop by Occasion",
-  description: "Festive wear and wedding sarees — shop by occasion from the House of Qalakari.",
+  description: "Festive wear and wedding sarees — shop by occasion from Linen.",
 };
 
 export default function OccasionCollectionPage() {

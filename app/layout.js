@@ -47,8 +47,8 @@ export const metadata = {
   openGraph: { url: "./", siteName: site.brand, type: "website", locale: "en_IN", images: [site.logo] },
   twitter: { card: "summary", images: [site.logo] },
   title: {
-    default: "House of Qalakari | Handcrafted Pure Linen Sarees",
-    template: "%s | House of Qalakari",
+    default: "Linen | Handcrafted Pure Linen Sarees",
+    template: "%s | Linen",
   },
   description:
     "Authentic handwoven pure linen sarees crafted by master artisans directly on traditional pit looms, delivered PAN India.",

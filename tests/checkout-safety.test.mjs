@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 // ===========================================================================
 // Comprehensive Payment Safety & Recovery Regression Test Suite
-// House of Qalakari (linen) & Backward Compatibility with Handloomer
+// Linen (linen) & Backward Compatibility with Handloomer
 // ===========================================================================
 
 test("1. Razorpay gateway timeout during cancellation fails closed and preserves order", async () => {

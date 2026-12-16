@@ -42,7 +42,7 @@ export default function BlogPage() {
             Stories & Craft
           </span>
           <h1 className="mt-2 font-display text-2xl uppercase tracking-[0.12em] text-pine-950 lg:text-4xl">
-            House of Qalakari Journal
+            Linen Journal
           </h1>
           <p className="mt-2 text-xs text-muted lg:text-sm">
             Insights into the artistry of handwoven sarees, styling notes, and sustainable textiles.
@@ -85,7 +85,7 @@ export default function BlogPage() {
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center bg-linen text-xs text-muted">
-                        House of Qalakari
+                        Linen
                       </div>
                     )}
                   </div>

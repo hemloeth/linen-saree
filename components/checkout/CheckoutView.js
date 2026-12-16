@@ -736,7 +736,7 @@ function ScopedCheckout() {
         key: serverOrder.key || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
         amount: serverOrder.amount || serverOrder.payablePaise,
         currency: serverOrder.currency || "INR",
-        name: "House of Qalakari",
+        name: "Linen",
         description: `Order ${serverOrder.orderId}`,
         order_id: serverOrder.razorpayOrderId,
         prefill: {
@@ -891,7 +891,7 @@ function ScopedCheckout() {
               Order Placed Successfully!
             </h1>
             <p className="mt-2 text-sm text-muted">
-              Thank you for choosing House of Qalakari. Your order has been registered and is being carefully hand-inspected and packed.
+              Thank you for choosing Linen. Your order has been registered and is being carefully hand-inspected and packed.
             </p>
           </>
         )}

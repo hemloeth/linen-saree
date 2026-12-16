@@ -604,7 +604,7 @@ function AccountOrders() {
                       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-pine-950/10 pt-4 text-xs">
                         <a
                           href={`https://wa.me/919934752538?text=${encodeURIComponent(
-                            `Hello House of Qalakari team, I have a query regarding my Order #${orderId}.`
+                            `Hello Linen team, I have a query regarding my Order #${orderId}.`
                           )}`}
                           target="_blank"
                           rel="noopener noreferrer"

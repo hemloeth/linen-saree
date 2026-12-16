@@ -3,7 +3,7 @@ import Footer from "@/components/Footer";
 import FilteredProducts from "@/components/merchandising/FilteredProducts";
 
 export const metadata = {
-  title: "Best Sellers — House of Qalakari",
+  title: "Best Sellers — Linen",
   description: "Discover our most coveted handcrafted sarees, loved and reviewed by our customers.",
 };
 

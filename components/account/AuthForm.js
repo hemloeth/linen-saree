@@ -319,7 +319,7 @@ export default function AuthForm() {
           </Link>
 
           <a
-            href="https://wa.me/919934752538?text=Hello%20House%20of%20Qalakari,%20I%20need%20assistance%20with%20my%20saree%20order"
+            href="https://wa.me/919934752538?text=Hello%20Linen,%20I%20need%20assistance%20with%20my%20saree%20order"
             target="_blank"
             rel="noopener noreferrer"
             className="group flex cursor-pointer items-start gap-4 rounded-xl border border-pine-950/10 bg-white p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-pine-900/40 hover:shadow-md"
@@ -616,7 +616,7 @@ export default function AuthForm() {
       <p className="mt-2 font-inter text-xs text-muted">
         {mode === "login"
           ? "Sign in to access your orders, saved sarees, and delivery addresses."
-          : "Join House of Qalakari for an artisan luxury shopping experience."}
+          : "Join Linen for an artisan luxury shopping experience."}
       </p>
 
       <form className="mt-7 space-y-4" onSubmit={handleAuth}>

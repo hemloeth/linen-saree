@@ -13,7 +13,7 @@ export default function CollectionsPage() {
       <Header />
       <CollectionPageView
         title="Top Collection"
-        subtitle="Handpicked weaves from the House of Qalakari"
+        subtitle="Handpicked weaves from Linen"
       />
       <Footer />
     </>
