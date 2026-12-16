@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { bypassOptimization } from "@/lib/catalog-images.mjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -145,7 +146,7 @@ export default function SearchModal() {
                 >
                   <span className="relative h-16 w-14 shrink-0 overflow-hidden rounded bg-chip">
                     <Image
-                      unoptimized={/^https?:\/\//.test(product.image)}
+                      unoptimized={bypassOptimization(product.image)}
                       src={product.image}
                       alt=""
                       fill

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { apiRequest, STORE_ID } from "@/lib/api/client";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 
@@ -14,14 +15,25 @@ export default function ContactPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = (e) => {
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setError("");
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
+    try {
+      const result = await apiRequest("/api/contact", { method: "POST", body: JSON.stringify(formData) });
+      if (!result.success || !result.contactId || result.storeId !== STORE_ID) {
+        throw new Error("We could not confirm receipt. Please try again.");
+      }
       setSubmitted(true);
       setFormData({ name: "", phone: "", email: "", message: "" });
-    }, 700);
+    } catch (err) {
+      setError(err.message || "Unable to send your message. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -87,10 +99,10 @@ export default function ContactPage() {
                     <h3 className="font-medium text-pine-950">Email Support</h3>
                     <p className="text-xs text-muted">For corporate, bulk, or shipping inquiries</p>
                     <a
-                      href="mailto:support@linensaree.com"
+                      href="mailto:support@linensaree.in"
                       className="mt-1 inline-block cursor-pointer text-xs font-semibold text-pine-900 hover:underline"
                     >
-                      support@linensaree.com
+                      support@linensaree.in
                     </a>
                   </div>
                 </div>
@@ -115,6 +127,7 @@ export default function ContactPage() {
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+                  {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
                   <div>
                     <label className="block text-xs font-medium text-pine-950">Your Name</label>
                     <input

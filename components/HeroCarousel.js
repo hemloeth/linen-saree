@@ -17,29 +17,47 @@ function Chevron({ direction }) {
 
 export default function HeroCarousel() {
   const [index, setIndex] = useState(0);
-  const timerRef = useRef(null);
+  const stage = useRef(null);
+  const [visible, setVisible] = useState(false);
+  const [motion, setMotion] = useState(false);
+  const [ready, setReady] = useState(() => new Set([0]));
   const count = heroSlides.length;
 
-  function startTimer() {
-    clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-      setIndex((current) => (current + 1) % count);
-    }, AUTOPLAY_MS);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setMotion(!media.matches && !document.hidden);
+    update();
+    media.addEventListener("change", update);
+    document.addEventListener("visibilitychange", update);
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(stage.current);
+    return () => {
+      observer.disconnect();
+      media.removeEventListener("change", update);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+
+  function prepare(i) {
+    setReady(previous => previous.has(i) ? previous : new Set([...previous, i]));
   }
 
   useEffect(() => {
-    startTimer();
-    return () => clearInterval(timerRef.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count]);
+    if (!visible || !motion || count < 2) return;
+    const next = (index + 1) % count;
+    const warm = setTimeout(() => prepare(next), AUTOPLAY_MS - 1600);
+    const advance = setTimeout(() => setIndex(next), AUTOPLAY_MS);
+    return () => { clearTimeout(warm); clearTimeout(advance); };
+  }, [visible, motion, count, index]);
 
   function manual(next) {
-    setIndex(((next % count) + count) % count);
-    startTimer();
+    const target = ((next % count) + count) % count;
+    prepare(target);
+    setIndex(target);
   }
 
   return (
-    <section aria-label="Featured saree collection">
+    <section ref={stage} aria-label="Featured saree collection">
       <h1 className="sr-only">Linen Saree — Authentic handcrafted pure linen sarees delivered PAN India</h1>
 
       <div className="bg-pine-950 min-h-[calc(100dvh-var(--header-offset,84px))] lg:h-[calc(100vh-var(--header-offset,92px))] lg:min-h-0 lg:max-h-[calc(100vh-var(--header-offset,92px))] lg:grid lg:grid-cols-[1fr_1.05fr] lg:items-stretch">
@@ -57,13 +75,13 @@ export default function HeroCarousel() {
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
-              href="/shop"
+              href="/shop" prefetch={false}
               className="inline-flex h-11 items-center rounded-md bg-tomato px-6 font-inter text-[13px] font-semibold text-white shadow-md transition-colors hover:bg-tomato-hover"
             >
               Shop sarees
             </Link>
             <Link
-              href="/collections"
+              href="/collections" prefetch={false}
               className="inline-flex h-11 items-center rounded-md border border-white/35 px-6 font-inter text-[13px] font-semibold text-white transition-colors hover:border-white hover:bg-white/10"
             >
               Explore collections
@@ -99,14 +117,15 @@ export default function HeroCarousel() {
                 i === index ? "opacity-100" : "pointer-events-none opacity-0"
               }`}
             >
-              <Image
+              {(ready.has(i) || index === i) && <Image
                 src={slide.src}
                 alt={slide.alt}
                 fill
-                sizes="(max-width: 1024px) 100vw, 52vw"
-                preload={i === 0}
+                sizes="(max-width: 1023px) 100vw, 52vw"
+                loading={i === 0 ? "eager" : "lazy"}
+                fetchPriority={i === 0 ? "high" : "low"}
                 className="object-cover object-top"
-              />
+              />}
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/30 lg:bg-gradient-to-r lg:from-pine-950/70 lg:via-transparent lg:to-transparent" />
             </div>
           ))}
@@ -125,14 +144,14 @@ export default function HeroCarousel() {
             </p>
             <div className="mt-4 flex items-center justify-center gap-3">
               <Link
-                href="/shop"
+                href="/shop" prefetch={false}
                 className="inline-flex h-10 items-center justify-center rounded-full bg-tomato px-6 font-inter text-xs font-bold uppercase tracking-wider text-white shadow-lg transition hover:bg-tomato-hover active:scale-95"
               >
                 Shop sarees
               </Link>
               <Link
-                href="/collections"
-                className="inline-flex h-10 items-center justify-center rounded-full border border-white/60 bg-black/20 px-5 font-inter text-xs font-semibold uppercase tracking-wider text-white backdrop-blur-xs transition active:scale-95"
+                href="/collections" prefetch={false}
+                className="inline-flex h-10 items-center justify-center rounded-full border border-white/60 bg-black/35 lg:bg-black/20 px-5 font-inter text-xs font-semibold uppercase tracking-wider text-white lg:backdrop-blur-xs transition active:scale-95"
               >
                 Explore
               </Link>
@@ -144,7 +163,7 @@ export default function HeroCarousel() {
               type="button"
               onClick={() => manual(index - 1)}
               aria-label="Previous slide"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-pine-950/70 text-white backdrop-blur-sm transition-colors hover:bg-pine-950"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-pine-950/70 text-white lg:backdrop-blur-sm transition-colors hover:bg-pine-950"
             >
               <Chevron direction="left" />
             </button>
@@ -152,7 +171,7 @@ export default function HeroCarousel() {
               type="button"
               onClick={() => manual(index + 1)}
               aria-label="Next slide"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-pine-950/70 text-white backdrop-blur-sm transition-colors hover:bg-pine-950"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-pine-950/70 text-white lg:backdrop-blur-sm transition-colors hover:bg-pine-950"
             >
               <Chevron direction="right" />
             </button>

@@ -352,7 +352,7 @@ export default function ProductDetail({ product }) {
       </div>
 
       {/* Sticky mobile action bar */}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-pine-950/10 bg-white/95 px-3.5 py-3 backdrop-blur-md lg:hidden shadow-[0_-4px_16px_rgba(0,0,0,0.06)] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-pine-950/10 bg-white px-3.5 py-3 lg:hidden shadow-[0_-4px_16px_rgba(0,0,0,0.06)] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-3">
           <div className="shrink-0 pr-1">
             <p className="font-inter text-sm font-bold leading-tight text-pine-900">

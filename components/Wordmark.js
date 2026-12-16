@@ -13,7 +13,7 @@ export default function Wordmark({ className = "" }) {
         alt="Linen Saree Logo"
         width={140}
         height={40}
-        priority
+        loading="eager"
         className="h-8 sm:h-9 lg:h-10 w-auto object-contain"
       />
     </Link>

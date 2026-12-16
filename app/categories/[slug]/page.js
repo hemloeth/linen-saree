@@ -1,14 +1,15 @@
-import Header from "@/components/Header";
-import Footer from "@/components/Footer";
-import FilteredProducts from "@/components/merchandising/FilteredProducts";
+import { pageSeo, site } from "@/lib/site";
+import CatalogListing from "@/components/CatalogListing";
 
-export default async function Page({ params }) {
+export async function generateMetadata({ params, searchParams }) {
   const { slug } = await params;
-  return (
-    <>
-      <Header />
-      <FilteredProducts kind="category" value={slug} />
-      <Footer />
-    </>
-  );
+  const page = Number((await searchParams).page);
+  const suffix = Number.isSafeInteger(page) && page > 1 ? "?page=" + page : "";
+  const label = slug.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+  return pageSeo("/categories/" + encodeURIComponent(slug) + suffix, label + " Sarees", "Shop " + label + " sarees at " + site.brand + ".");
+}
+
+export default async function Page({ params, searchParams }) {
+  const { slug } = await params;
+  return <CatalogListing kind="categories" slug={slug} page={(await searchParams).page} />;
 }

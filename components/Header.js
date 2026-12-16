@@ -80,12 +80,11 @@ export default function Header() {
 
   // Smart sticky scroll behavior: hide on scroll down, reveal on scroll up
   useEffect(() => {
-    let ticking = false;
+    let frame = 0;
 
     function handleScroll() {
-      if (ticking) return;
-      ticking = true;
-      window.requestAnimationFrame(() => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
         const currentY = window.scrollY || 0;
         const diff = currentY - lastScrollYRef.current;
 
@@ -102,12 +101,15 @@ export default function Header() {
         }
 
         lastScrollYRef.current = currentY;
-        ticking = false;
+        frame = 0;
       });
     }
 
     window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      cancelAnimationFrame(frame);
+    };
   }, [openMenu, menuOpen]);
 
   // Publish the header height so pages can offset anchors/scrolls (--header-offset).

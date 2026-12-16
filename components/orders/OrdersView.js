@@ -2,14 +2,21 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
+import { bypassOptimization } from "@/lib/catalog-images.mjs";
 import Link from "next/link";
 import { useStore } from "@/components/StoreProvider";
 import { ordersApi } from "@/lib/api/orders";
-import { apiConfigured } from "@/lib/api/client";
+import { apiConfigured, STORE_ID } from "@/lib/api/client";
 import { useScrollLock } from "@/lib/useScrollLock";
 import { formatINR } from "@/lib/data";
 
 export default function OrdersView() {
+  const { authInitialized, user } = useStore();
+  if (!authInitialized) return <p role="status">Loading account...</p>;
+  return <AccountOrders key={user?._id || "guest"} />;
+}
+
+function AccountOrders() {
   const { user, notify } = useStore();
   const [orders, setOrders] = useState([]);
   const [busy, setBusy] = useState(true);
@@ -82,23 +89,21 @@ export default function OrdersView() {
     setTrackingLoading((prev) => ({ ...prev, [id]: true }));
     try {
       const result = await ordersApi.track(id);
-      const trackingData = result.tracking || result;
-      const statusText =
-        trackingData.current_status ||
-        trackingData.status ||
-        result.status ||
-        "Order confirmed and undergoing handloom inspection.";
+      if (result.storeId !== STORE_ID || result.trackType !== "account" || !result.tracking)
+        throw new Error("Tracking unavailable");
+      const trackingData = result.tracking;
+      const statusText = trackingData.current_status || result.order?.status || "Status unavailable";
       const courier = trackingData.courier_name ? ` via ${trackingData.courier_name}` : "";
-      const awb = trackingData.awb_code ? ` (AWB: ${trackingData.awb_code})` : "";
-
+      const awb = trackingData.awb ? ` (AWB: ${trackingData.awb})` : "";
+      const notice = result.trackingError ? " " + result.trackingError : "";
       setTracking((prev) => ({
         ...prev,
-        [id]: `${statusText}${courier}${awb}`,
+        [id]: `${statusText}${courier}${awb}${notice}`,
       }));
     } catch (err) {
       setTracking((prev) => ({
         ...prev,
-        [id]: "Shipment is being prepared at our weaving facility. AWB waybill will be assigned upon parcel dispatch.",
+        [id]: "Unable to verify this shipment. Please retry.",
       }));
     } finally {
       setTrackingLoading((prev) => ({ ...prev, [id]: false }));
@@ -107,7 +112,7 @@ export default function OrdersView() {
 
   async function handleConfirmCancel(e) {
     e.preventDefault();
-    if (!cancellingOrder) return;
+    if (!cancellingOrder || cancelBusy) return;
 
     setCancelBusy(true);
     setCancelError("");
@@ -119,7 +124,10 @@ export default function OrdersView() {
         details: cancelDetails,
       });
 
-      notify("Order cancelled successfully");
+      if (!res.success || res.order?.storeId !== STORE_ID || res.order._id !== cancellingOrder._id)
+        throw new Error("Unable to verify cancellation. Refresh your orders.");
+      notify(res.finalized ? "Order cancelled. " + (res.refund?.notice || "")
+        : res.message || "Awaiting courier confirmation.");
       setCancellingOrder(null);
       setCancelReason("Order placed by mistake");
       setCancelDetails("");
@@ -403,6 +411,19 @@ export default function OrdersView() {
                   </div>
                 </div>
 
+                {order.cancellationSummary?.status === "requested" && (
+                  <p role="status" className="px-5 pt-4 text-sm text-pine-950">
+                    {order.cancellationSummary.courierOutcome === "failed"
+                      ? "Courier declined cancellation. Please contact support."
+                      : "Cancellation awaiting confirmation."}
+                  </p>
+                )}
+                {order.refundSummary && (
+                  <div role="status" className="px-5 pt-4 text-sm text-pine-950">
+                    <strong>Refund {order.refundSummary.formattedRupees} ({order.refundSummary.status})</strong>
+                    <p>{order.refundSummary.notice}</p>
+                  </div>
+                )}
                 {/* 2. Order Items Preview List */}
                 <div className="p-5 sm:p-6">
                   <div className="divide-y divide-pine-950/5">
@@ -415,7 +436,7 @@ export default function OrdersView() {
                               alt={it.name || "Saree"}
                               fill
                               sizes="56px"
-                              unoptimized={/^https?:\/\//.test(it.image)}
+                              unoptimized={bypassOptimization(it.image)}
                               className="object-cover object-top"
                             />
                           </div>
@@ -625,7 +646,7 @@ export default function OrdersView() {
               Cancel Order #{cancellingOrder.orderId || cancellingOrder._id}?
             </h3>
             <p className="text-xs text-muted leading-relaxed">
-              Are you sure you want to cancel this order? Once cancelled, reserved product inventory will be restored.
+              Request cancellation of this order? If a courier has been assigned, we will confirm the cancellation with them first.
             </p>
 
             <form onSubmit={handleConfirmCancel} className="space-y-3">
