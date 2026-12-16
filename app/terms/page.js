@@ -32,7 +32,7 @@ export default function TermsPage() {
                 1. Acceptance of Terms
               </h2>
               <p className="mt-3">
-                By accessing, browsing, or purchasing from <strong className="text-pine-950">linensaree.in</strong>, you agree to comply with and be bound by these Terms of Service. If you do not agree with any part of these terms, please do not use our services.
+                By accessing, browsing, or purchasing from <strong className="text-pine-950">linensaree.com</strong>, you agree to comply with and be bound by these Terms of Service. If you do not agree with any part of these terms, please do not use our services.
               </p>
             </section>
 

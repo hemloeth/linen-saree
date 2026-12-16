@@ -1,6 +1,6 @@
 import { catalogHosts } from "./lib/catalog-images.mjs";
 
-const canonicalOrigin = "https://linensaree.in"
+const canonicalOrigin = "https://linensaree.com"
 for (const key of ["NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_BASE_URL"]) {
   const value = process.env[key]?.trim().replace(/\/+$/, "")
   if (value && value !== canonicalOrigin) throw new Error(key + " must match " + canonicalOrigin)

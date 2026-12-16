@@ -8,7 +8,7 @@ const faqData = [
   {
     category: "Contact & Account",
     question: "How do I contact Linen Saree customer care?",
-    answer: "You can reach us directly via WhatsApp or call at +91 92641 51111 from Monday to Saturday (10:00 AM to 6:30 PM IST). You can also email us at support@linensaree.in.",
+    answer: "You can reach us directly via WhatsApp or call at +91 92641 51111 from Monday to Saturday (10:00 AM to 6:30 PM IST). You can also email us at support@linensaree.com.",
   },
   {
     category: "Contact & Account",

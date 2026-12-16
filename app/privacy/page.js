@@ -32,7 +32,7 @@ export default function PrivacyPage() {
                 1. Information We Collect
               </h2>
               <p className="mt-3">
-                When you visit or place an order on <strong className="text-pine-950">linensaree.in</strong>, we collect personal information you provide to us, including your full name, shipping and billing address, email address, and phone number. This information is strictly used for order processing, logistics coordination, and shipment status updates.
+                When you visit or place an order on <strong className="text-pine-950">linensaree.com</strong>, we collect personal information you provide to us, including your full name, shipping and billing address, email address, and phone number. This information is strictly used for order processing, logistics coordination, and shipment status updates.
               </p>
             </section>
 
@@ -68,7 +68,7 @@ export default function PrivacyPage() {
                 5. Contacting Us
               </h2>
               <p className="mt-3">
-                If you have questions about our privacy practices, or wish to update or delete your profile information, please write to us at <a href="mailto:support@linensaree.in" className="font-medium text-pine-900 underline">support@linensaree.in</a>.
+                If you have questions about our privacy practices, or wish to update or delete your profile information, please write to us at <a href="mailto:support@linensaree.com" className="font-medium text-pine-900 underline">support@linensaree.com</a>.
               </p>
             </section>
           </div>

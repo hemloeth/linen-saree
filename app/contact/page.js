@@ -99,10 +99,10 @@ export default function ContactPage() {
                     <h3 className="font-medium text-pine-950">Email Support</h3>
                     <p className="text-xs text-muted">For corporate, bulk, or shipping inquiries</p>
                     <a
-                      href="mailto:support@linensaree.in"
+                      href="mailto:support@linensaree.com"
                       className="mt-1 inline-block cursor-pointer text-xs font-semibold text-pine-900 hover:underline"
                     >
-                      support@linensaree.in
+                      support@linensaree.com
                     </a>
                   </div>
                 </div>
