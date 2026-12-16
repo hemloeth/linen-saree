@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { bypassOptimization } from "@/lib/catalog-images.mjs";
 import Link from "next/link";
 import { useCallback } from "react";
 
@@ -34,7 +35,7 @@ export default function CollectionCard({ name, image, href = "/collections", siz
       <div className="relative aspect-[180/208] w-full overflow-hidden rounded-t-full bg-cream-card">
         <Image
           src={image}
-          unoptimized={/^https?:\/\//.test(image || "")}
+          unoptimized={bypassOptimization(image || "")}
           alt={name}
           fill
           loading={eager ? "eager" : "lazy"}

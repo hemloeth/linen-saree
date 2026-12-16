@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { startTransition, useState, useEffect } from "react";
+import { useNearViewport } from "@/lib/useNearViewport";
 import Image from "next/image";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
@@ -15,15 +16,28 @@ import { services } from "@/lib/data";
 import { useStore } from "@/components/StoreProvider";
 import { fetchPaginatedProducts } from "@/lib/api/products";
 
-export default function HomePage() {
+function CatalogNotice() {
   const { catalogError } = useStore();
+  if (!catalogError) return null;
+  return (
+    <p role="alert" className="mx-auto max-w-[1240px] px-4 py-3 text-sm text-red-700">
+      Unable to load products: {catalogError}
+    </p>
+  );
+}
 
+export default function HomePage() {
+
+  // Keep the loading grid from triggering both carousels during hydration.
+  const [trendingRef, nearTrending] = useNearViewport("480px 0px");
+  const [reviewsRef, nearReviews] = useNearViewport();
   const [bestsellers, setBestsellers] = useState([]);
   const [trending, setTrending] = useState([]);
   const [loadingSections, setLoadingSections] = useState(true);
 
   // Pure API-driven case-specific fetching: zero mock/demo inventory in production
   useEffect(() => {
+    if (!nearTrending) return;
     let active = true;
     Promise.all([
       fetchPaginatedProducts({ isBestSeller: true, limit: 8 }).catch(() => ({ products: [] })),
@@ -31,15 +45,17 @@ export default function HomePage() {
     ])
       .then(([bestRes, trendRes]) => {
         if (!active) return;
-        if (bestRes.products?.length > 0) {
-          setBestsellers(bestRes.products.slice(0, 8));
-        }
-        if (trendRes.products?.length > 0) {
-          const bestIds = new Set((bestRes.products || []).map((p) => p.id));
-          const filteredTrend = trendRes.products.filter((p) => !bestIds.has(p.id));
-          setTrending(filteredTrend.slice(0, 8));
-        }
-        setLoadingSections(false);
+        startTransition(() => {
+          if (bestRes.products?.length > 0) {
+            setBestsellers(bestRes.products.slice(0, 8));
+          }
+          if (trendRes.products?.length > 0) {
+            const bestIds = new Set((bestRes.products || []).map((p) => p.id));
+            const filteredTrend = trendRes.products.filter((p) => !bestIds.has(p.id));
+            setTrending(filteredTrend.slice(0, 8));
+          }
+          setLoadingSections(false);
+        });
       })
       .catch(() => {
         if (active) setLoadingSections(false);
@@ -48,7 +64,7 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [nearTrending]);
 
   return (
     <>
@@ -56,11 +72,7 @@ export default function HomePage() {
       <main className="flex-1 overflow-x-clip">
         {/* 1. Hero Section */}
         <HeroCarousel />
-        {catalogError ? (
-          <p role="alert" className="mx-auto max-w-[1240px] px-4 py-3 text-sm text-red-700">
-            Unable to load products: {catalogError}
-          </p>
-        ) : null}
+        <CatalogNotice />
 
         {/* 2. New Arrivals — 30 products initial + View More pagination */}
         <NewArrivalsSection />
@@ -69,6 +81,7 @@ export default function HomePage() {
         <CategorySection />
 
         {/* 4. Trending Products — Limited selection of 8 products + View All */}
+        <div ref={trendingRef}>
         {loadingSections ? (
           <ProductCarousel title="Trending Now" id="trending" viewAllHref="/shop" columns={4}>
             {Array.from({ length: 4 }).map((_, i) => (
@@ -117,6 +130,8 @@ export default function HomePage() {
           </ProductCarousel>
         ) : null}
 
+        </div>
+
         {/* Service highlights / Trust badges */}
         <section aria-label="Why shop with us" className="py-8 lg:py-12 border-t border-pine-950/10 bg-linen/25">
           <div className="mx-auto max-w-[1240px] px-4 lg:px-10">
@@ -143,7 +158,9 @@ export default function HomePage() {
         </section>
 
         {/* 8. Testimonials */}
-        <TestimonialCarousel />
+        <div ref={reviewsRef}>
+          {nearReviews ? <TestimonialCarousel /> : <div aria-hidden="true" className="h-96 lg:h-[600px]" />}
+        </div>
       </main>
 
       {/* 9. Existing Footer */}

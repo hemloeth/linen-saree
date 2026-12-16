@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { bypassOptimization } from "@/lib/catalog-images.mjs";
 import { useEffect, useRef } from "react";
 
 function Chevron({ direction }) {
@@ -24,7 +25,7 @@ function PlayIcon({ className = "h-3.5 w-3.5" }) {
  * Desktop: vertical thumbnail rail + large stage.
  * Mobile: single active media slide with touch swipe (pointer events) + thumbnail grid below.
  */
-export default function ProductGallery({ images = [], index = 0, onSelect, sizes = "(max-width: 1024px) 100vw, 45vw" }) {
+export default function ProductGallery({ images = [], index = 0, onSelect, sizes = "(max-width: 1023px) calc(100vw - 32px), 394px" }) {
   const touchStartX = useRef(0);
   const touchStartY = useRef(0);
   const isDragging = useRef(false);
@@ -107,11 +108,11 @@ export default function ProductGallery({ images = [], index = 0, onSelect, sizes
             >
               {thumbSrc ? (
                 <Image
-                  unoptimized={/^https?:\/\//.test(thumbSrc)}
+                  unoptimized={bypassOptimization(thumbSrc)}
                   src={thumbSrc}
                   alt=""
                   fill
-                  quality={90}
+                  fetchPriority="low"
                   sizes="80px"
                   className="object-cover object-top"
                 />
@@ -158,10 +159,9 @@ export default function ProductGallery({ images = [], index = 0, onSelect, sizes
             <Image
               key={active.src}
               src={active.src}
-              unoptimized={/^https?:\/\//.test(active.src)}
+              unoptimized={bypassOptimization(active.src)}
               alt={active.alt || "Product image"}
               fill
-              quality={90}
               preload
               sizes={sizes}
               className="object-cover object-top"
@@ -220,12 +220,11 @@ export default function ProductGallery({ images = [], index = 0, onSelect, sizes
               <Image
                 key={active.src}
                 src={active.src}
-                unoptimized={/^https?:\/\//.test(active.src)}
+                unoptimized={bypassOptimization(active.src)}
                 alt={active.alt || "Product image"}
                 fill
-                quality={90}
                 preload
-                sizes="100vw"
+                sizes={sizes}
                 className="h-full w-full object-cover object-top"
                 draggable={false}
               />
@@ -290,11 +289,12 @@ export default function ProductGallery({ images = [], index = 0, onSelect, sizes
                     >
                       {thumbSrc ? (
                         <Image
-                          unoptimized={/^https?:\/\//.test(thumbSrc)}
+                          unoptimized={bypassOptimization(thumbSrc)}
                           src={thumbSrc}
                           alt=""
                           fill
-                          sizes="20vw"
+                          fetchPriority="low"
+                          sizes="(max-width: 1023px) calc(20vw - 10px), 80px"
                           className="object-cover object-top"
                         />
                       ) : (

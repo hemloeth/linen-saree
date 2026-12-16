@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { bypassOptimization } from "@/lib/catalog-images.mjs";
 import Link from "next/link";
 import { useStore } from "@/components/StoreProvider";
 import { useScrollLock } from "@/lib/useScrollLock";
@@ -84,7 +85,7 @@ export default function CartDrawer() {
               {items.map((line) => (
                 <li key={line.product.id} className="flex gap-3 py-4">
                   <Link href={`/product/${line.product.id}`} onClick={closeCart} className="relative h-24 w-20 shrink-0 overflow-hidden rounded bg-chip">
-                    <Image unoptimized={/^https?:\/\//.test(line.product.image)} src={line.product.image} alt={line.product.name} fill sizes="80px" className="object-cover" />
+                    <Image unoptimized={bypassOptimization(line.product.image)} src={line.product.image} alt={line.product.name} fill sizes="80px" className="object-cover" />
                   </Link>
 
                   <div className="flex min-w-0 flex-1 flex-col">

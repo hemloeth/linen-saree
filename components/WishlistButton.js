@@ -8,6 +8,7 @@ export default function WishlistButton() {
 
   return (
     <Link
+      prefetch={false}
       href="/wishlist"
       aria-label={wishlist.length ? `Wishlist, ${wishlist.length} item${wishlist.length === 1 ? "" : "s"}` : "Wishlist, empty"}
       className="relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-pine-800 shadow-sm transition-colors hover:bg-linen"

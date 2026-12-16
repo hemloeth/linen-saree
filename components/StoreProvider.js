@@ -12,7 +12,7 @@ import {
 
 import Image from "next/image";
 import { formatINR } from "@/lib/data";
-import { apiConfigured } from "@/lib/api/client";
+import { apiConfigured, bindCustomer } from "@/lib/api/client";
 import { fetchAllProducts, fetchPaginatedProducts, fetchProductCardsByIds, normalizeProduct } from "@/lib/api/products";
 import { accountApi, wishlistIds } from "@/lib/api/account";
 import { cartApi } from "@/lib/api/cart";
@@ -22,6 +22,21 @@ const CART_KEY = "hoq_bag_v2";
 const WISHLIST_KEY = "hoq_wishlist_v2";
 
 const StoreContext = createContext(null);
+// Keep product grids independent of overlay visibility, cart totals and loading flags.
+const ProductActionsContext = createContext(null);
+const WishlistContext = createContext(null);
+
+export function useProductActions() {
+  const actions = useContext(ProductActionsContext);
+  if (!actions) throw new Error("useProductActions requires StoreProvider");
+  return actions;
+}
+
+export function useWishlistActions() {
+  const actions = useContext(WishlistContext);
+  if (!actions) throw new Error("useWishlistActions requires StoreProvider");
+  return actions;
+}
 
 export function useStore() {
   const context = useContext(StoreContext);
@@ -135,6 +150,38 @@ export function StoreProvider({ children }) {
     toastTimer.current = setTimeout(() => setToast(null), 3500);
   }, []);
 
+  const accountRef = useRef(null);
+  const attempt = useRef(0);
+  const changeAccount = useCallback((profile, broadcast = false) => {
+    productOpVersionRef.current.clear();
+    bindCustomer(profile);
+    attempt.current++;
+    accountRef.current = profile?._id || null;
+    setRestored(false);
+    setItems([]);
+    itemsRef.current = [];
+    cartRef.current = [];
+    setWishlist([]);
+    setUser(profile);
+    setAuthInitialized(true);
+    if (broadcast) {
+      try { localStorage.setItem("linen:customer-change", crypto.randomUUID()); } catch {}
+    }
+  }, []);
+
+  useEffect(() => {
+    const expire = () => changeAccount(null);
+    const changed = (event) => {
+      if (event.key === "linen:customer-change") window.location.reload();
+    };
+    window.addEventListener("linen:session-expired", expire);
+    window.addEventListener("storage", changed);
+    return () => {
+      window.removeEventListener("linen:session-expired", expire);
+      window.removeEventListener("storage", changed);
+    };
+  }, [changeAccount]);
+
   // 1. Initial Session Restoration: Check if user has an active session cookie on mount
   useEffect(() => {
     // Purge legacy stored tokens to enforce pure HttpOnly cookie authentication
@@ -159,25 +206,26 @@ export function StoreProvider({ children }) {
     }
 
     let active = true;
+    const epoch = ++attempt.current;
     accountApi
       .getProfile()
       .then((res) => {
-        if (!active) return;
+        if (!active || epoch !== attempt.current) return;
         if (res?.success && res.user) {
-          setUser(res.user);
+          changeAccount(res.user);
         }
       })
       .catch(() => {
         // Not logged in or expired session — proceed cleanly as guest
       })
       .finally(() => {
-        if (active) setAuthInitialized(true);
+        if (active && epoch === attempt.current) setAuthInitialized(true);
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [changeAccount]);
 
   // 2. Initial Cart & Wishlist Restoration & Safe Synchronization
   useEffect(() => {
@@ -217,6 +265,7 @@ export function StoreProvider({ children }) {
           }
         }
 
+        if (!active) return;
         // B. Cart: Sync any guest lines safely; ONLY clear localStorage if server confirms
         if (!isSyncingCartRef.current) {
           isSyncingCartRef.current = true;
@@ -228,12 +277,13 @@ export function StoreProvider({ children }) {
 
             if (validLines.length > 0) {
               const syncRes = await cartApi.sync(validLines);
-              if (syncRes?.success) {
+              if (active && syncRes?.success) {
                 // Verified server sync confirmation: safely remove guest data
                 window.localStorage.removeItem(CART_KEY);
               }
             }
 
+            if (!active) return;
             const serverCart = await cartApi.get();
             if (active && serverCart?.cart) {
               const parsedLines = serverCart.cart
@@ -300,7 +350,7 @@ export function StoreProvider({ children }) {
     return () => {
       active = false;
     };
-  }, [user, authInitialized]);
+  }, [user?._id, authInitialized]);
 
   // 3. On-Demand Product Catalog Loading: Fetches all catalog products without 100-item cutoff
   const loadCatalog = useCallback(async () => {
@@ -403,13 +453,14 @@ export function StoreProvider({ children }) {
   // Centralized synchronous cart state commit
   const updateCartState = useCallback(
     (nextCart) => {
+      if ((user?._id || null) !== accountRef.current) return cartRef.current;
       cartRef.current = nextCart;
       itemsRef.current = nextCart;
       persistGuestCart(nextCart);
       setItems((current) => nextCart);
       return nextCart;
     },
-    [persistGuestCart]
+    [persistGuestCart, user]
   );
 
   // Synchronize itemsRef without mutating state in render/updaters
@@ -432,89 +483,40 @@ export function StoreProvider({ children }) {
     if (typeof awaitCartSettled === "function") {
       await awaitCartSettled();
     }
+    attempt.current++;
     setAuthBusy(true);
     try {
       const response =
         mode === "register" ? await accountApi.register(fields) : await accountApi.login(fields);
 
-      const profileRes = await accountApi.getProfile().catch(() => null);
-      const userDoc = profileRes?.user || response.user || response;
-      setUser(userDoc);
-
-      // Wishlist safe sync post-login
-      try {
-        const guestWishlist = JSON.parse(window.localStorage.getItem(WISHLIST_KEY) || "[]")
-          .filter((id) => /^[a-f\d]{24}$/i.test(String(id)));
-
-        if (guestWishlist.length > 0) {
-          const wData = await accountApi.wishlistSync(guestWishlist);
-          if (wData?.success) {
-            setWishlist(wishlistIds(wData));
-            window.localStorage.removeItem(WISHLIST_KEY);
-          }
-        } else {
-          const wData = await accountApi.wishlist();
-          setWishlist(wishlistIds(wData));
-        }
-      } catch (e) {
-        console.warn("Wishlist sync post-login error; preserving guest data:", e.message);
+      const profileRes = await accountApi.getProfile();
+      if (!profileRes?.user || profileRes.user._id !== (response.user || response)._id) {
+        throw new Error("Session changed. Please retry.");
       }
-
-      // Cart safe sync post-login
-      try {
-        const localCart = JSON.parse(window.localStorage.getItem(CART_KEY) || "[]");
-        const validLines = (localCart || [])
-          .map((line) => ({ productId: String(line.id), quantity: Number(line.qty || 1) }))
-          .filter((l) => /^[a-f\d]{24}$/i.test(l.productId) && l.quantity > 0);
-
-        if (validLines.length > 0) {
-          const syncRes = await cartApi.sync(validLines);
-          if (syncRes?.success) {
-            window.localStorage.removeItem(CART_KEY);
-          }
-        }
-
-        const serverCart = await cartApi.get();
-        if (serverCart?.cart) {
-          updateCartState(
-            serverCart.cart
-              .filter((l) => l.productId)
-              .map((l) => ({ product: normalizeProduct(l.productId), qty: l.quantity }))
-          );
-        }
-      } catch (e) {
-        console.warn("Cart sync post-login error; preserving guest data:", e.message);
-      }
-
+      // The account effect owns guest synchronization. Running it here too doubles quantities.
+      changeAccount(profileRes.user, true);
       return response;
     } finally {
       setAuthBusy(false);
     }
-  }, [awaitCartSettled, updateCartState]);
+  }, [awaitCartSettled, changeAccount]);
 
-  // Logout
   const logout = useCallback(async () => {
-    if (typeof awaitCartSettled === "function") {
-      await awaitCartSettled();
-    }
+    await awaitCartSettled();
     try {
       await accountApi.logout();
-    } catch {
-      /* ignore network errors on logout */
+      changeAccount(null, true);
+    } catch (error) {
+      notify("Sign out failed. Please retry.");
+      throw error;
     }
-    productOpVersionRef.current.clear();
-    setUser(null);
-    setWishlist([]);
-    updateCartState([]);
-    window.localStorage.removeItem(WISHLIST_KEY);
-    window.localStorage.removeItem(CART_KEY);
-  }, [awaitCartSettled, updateCartState]);
+  }, [awaitCartSettled, changeAccount, notify]);
 
   // Refresh user profile
   const refreshProfile = useCallback(async () => {
     try {
       const res = await accountApi.getProfile();
-      if (res?.success && res.user) {
+      if (res?.success && res.user?._id === accountRef.current && res.user.storeId === "linen" && res.user.role === "user") {
         setUser(res.user);
       }
     } catch (e) {
@@ -714,6 +716,20 @@ export function StoreProvider({ children }) {
     [user, notify, updateCartState, refetchServerCart]
   );
 
+  // The backend settles only purchased lines. A late payment must never clear a new bag.
+  const settlePurchase = useCallback((lines) => {
+    if ((user?._id || null) !== accountRef.current) return;
+    if (user) {
+      void refetchServerCart();
+      return;
+    }
+    if (!Array.isArray(lines)) return;
+    const purchased = new Map(lines.map(line => [String(line.productId), line.quantity]));
+    updateCartState(cartRef.current.map(line => ({
+      ...line, qty: line.qty - (purchased.get(String(line.product.id)) || 0)
+    })).filter(line => line.qty > 0));
+  }, [user, refetchServerCart, updateCartState]);
+
   // Cart Operation: Clear with Mutex Queue, Delta Safety & Server Authorization
   const clear = useCallback(async () => {
     productOpVersionRef.current.clear();
@@ -787,10 +803,11 @@ export function StoreProvider({ children }) {
         const updated = previouslySaved
           ? await accountApi.wishlistRemove(productId)
           : await accountApi.wishlistAdd(productId);
-        if (updated?.success) {
+        if (updated?.success && accountRef.current === user._id) {
           setWishlist(wishlistIds(updated));
         }
       } catch (error) {
+        if (accountRef.current !== user._id) return;
         setWishlist((current) =>
           previouslySaved
             ? [...new Set([...current, productId])]
@@ -845,6 +862,14 @@ export function StoreProvider({ children }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
+  const productActions = useMemo(() => ({
+    add, closeCart: () => setCartOpen(false),
+  }), [add]);
+  const wishlistActions = useMemo(() => {
+    const ids = new Set(wishlist);
+    return { toggleWishlist, isWished: (id) => ids.has(String(id)) };
+  }, [wishlist, toggleWishlist]);
+
   const value = useMemo(() => {
     const count = items.reduce((sum, line) => sum + line.qty, 0);
     const subtotal = items.reduce(
@@ -864,6 +889,8 @@ export function StoreProvider({ children }) {
       user,
       authBusy,
       authInitialized,
+      restored,
+      settlePurchase,
       authenticate,
       logout,
       refreshProfile,
@@ -877,19 +904,21 @@ export function StoreProvider({ children }) {
       clear,
       wishlist,
       toggleWishlist,
-      isWished: (id) => wishlist.includes(String(id)),
+      isWished: wishlistActions.isWished,
       addAddress,
       updateAddress,
       deleteAddress,
       cartOpen,
       openCart: () => setCartOpen(true),
-      closeCart: () => setCartOpen(false),
+      closeCart: productActions.closeCart,
       searchOpen,
       openSearch: () => setSearchOpen(true),
       closeSearch: () => setSearchOpen(false),
       notify,
     };
   }, [
+    productActions,
+    wishlistActions,
     items,
     catalog,
     loadCatalog,
@@ -901,6 +930,8 @@ export function StoreProvider({ children }) {
     user,
     authBusy,
     authInitialized,
+    restored,
+    settlePurchase,
     authenticate,
     logout,
     refreshProfile,
@@ -922,8 +953,11 @@ export function StoreProvider({ children }) {
 
   return (
     <StoreContext.Provider value={value}>
-      {children}
-      {/* Standard Toast Notification */}
+      <ProductActionsContext.Provider value={productActions}>
+        <WishlistContext.Provider value={wishlistActions}>
+          {children}
+        </WishlistContext.Provider>
+      </ProductActionsContext.Provider>
       <div
         aria-live="polite"
         className="pointer-events-none fixed inset-x-0 bottom-5 z-[100] flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))]"

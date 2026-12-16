@@ -57,12 +57,14 @@ export default function ShippingAddressForm({ value, onChange, error, onContinue
   const [pinLoading, setPinLoading] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    setPinLoading(false);
     if (value.pincode && /^\d{6}$/.test(value.pincode)) {
       setPinLoading(true);
       fetch(`https://api.postalpincode.in/pincode/${value.pincode}`)
         .then((res) => res.json())
         .then((data) => {
-          if (data?.[0]?.Status === "Success" && data[0].PostOffice?.length) {
+          if (active && data?.[0]?.Status === "Success" && data[0].PostOffice?.length) {
             const po = data[0].PostOffice[0];
             const city = po.District || po.Block || "";
             const rawState = po.State || "";
@@ -78,8 +80,9 @@ export default function ShippingAddressForm({ value, onChange, error, onContinue
           }
         })
         .catch(() => {})
-        .finally(() => setPinLoading(false));
+        .finally(() => { if (active) setPinLoading(false); });
     }
+    return () => { active = false; };
   }, [value.pincode, onChange]);
 
   return (

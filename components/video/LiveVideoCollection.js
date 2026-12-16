@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useEffect, useRef } from "react";
 import Image from "next/image";
+import { bypassOptimization } from "@/lib/catalog-images.mjs";
 import Link from "next/link";
 import { useStore } from "@/components/StoreProvider";
 import { formatINR, discountPercent } from "@/lib/data";
@@ -78,7 +79,7 @@ function LiveVideoCard({ product, isPlaying, isNearViewport, registerCard, unreg
         {/* Poster image always present until video frame renders */}
         <Image
           src={product.image}
-          unoptimized={/^https?:\/\//.test(product.image || "")}
+          unoptimized={bypassOptimization(product.image || "")}
           alt={product.name}
           fill
           quality={100}

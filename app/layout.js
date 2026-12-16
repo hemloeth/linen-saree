@@ -1,3 +1,4 @@
+import { site } from "@/lib/site";
 import { Cinzel, Inter } from "next/font/google";
 import "./globals.css";
 import { Suspense } from "react";
@@ -10,9 +11,9 @@ import ScrollRestorer from "@/components/ScrollRestorer";
 const organizationSchema = {
   "@context": "https://schema.org",
   "@type": "Organization",
-  name: "Linen Saree",
-  url: "https://linensaree.com",
-  logo: "https://linensaree.com/images/logo-mark.png",
+  name: site.brand,
+  url: site.origin,
+  logo: site.origin + site.logo,
   contactPoint: {
     "@type": "ContactPoint",
     telephone: "+91-92641-51111",
@@ -29,20 +30,25 @@ const organizationSchema = {
 
 const cinzel = Cinzel({
   variable: "--font-cinzel",
+  preload: false,
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 const inter = Inter({
-  variable: "--font-inter",
+  variable: "--face-inter",
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  display: "swap",
 });
 
 export const metadata = {
+  metadataBase: new URL(site.origin),
+  alternates: { canonical: "./" },
+  openGraph: { url: "./", siteName: site.brand, type: "website", locale: "en_IN", images: [site.logo] },
+  twitter: { card: "summary", images: [site.logo] },
   title: {
-    default: "Linen Saree | Handcrafted Pure Linen Sarees",
-    template: "%s | Linen Saree",
+    default: "House of Qalakari | Handcrafted Pure Linen Sarees",
+    template: "%s | House of Qalakari",
   },
   description:
     "Authentic handwoven pure linen sarees crafted by master artisans directly on traditional pit looms, delivered PAN India.",

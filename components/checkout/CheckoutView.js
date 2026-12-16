@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import Image from "next/image";
+import { bypassOptimization } from "@/lib/catalog-images.mjs";
 import Link from "next/link";
 import { useStore } from "@/components/StoreProvider";
-import { apiConfigured } from "@/lib/api/client";
-import { ordersApi } from "@/lib/api/orders";
+import { apiConfigured, isCurrentCustomer, STORE_ID } from "@/lib/api/client";
+import { ordersApi as api } from "@/lib/api/orders";
 import { couponApi } from "@/lib/api/coupon";
 import ShippingAddressForm, { EMPTY_ADDRESS } from "./ShippingAddressForm";
 import { formatINR } from "@/lib/data";
@@ -20,7 +21,7 @@ const PAYMENT_LOGOS = [
   { name: "RuPay", src: "/images/payments/rupay.svg", w: 38, h: 20 },
 ];
 
-const CHECKOUT_ATTEMPT_KEY = "hoq_checkout_attempt_v2";
+const attemptKey = id => "linen:checkout:" + (id ? "u:" + id : "guest");
 
 function loadRazorpayScript() {
   return new Promise((resolve) => {
@@ -37,7 +38,36 @@ function loadRazorpayScript() {
 }
 
 export default function CheckoutView() {
-  const { items, subtotal, clear, setQty, remove, user, notify, awaitCartSettled } = useStore();
+  const { user, authInitialized, restored } = useStore();
+  if (!authInitialized || !restored) return <p role="status">Loading your bag...</p>;
+  return <ScopedCheckout key={attemptKey(user?._id)} />;
+}
+
+function ScopedCheckout() {
+  const { items, subtotal, settlePurchase, setQty, remove, user, notify, awaitCartSettled } = useStore();
+  const CHECKOUT_ATTEMPT_KEY = attemptKey(user?._id);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const ordersApi = useMemo(() => {
+    const assertOwner = () => {
+      if (!mounted.current || !isCurrentCustomer(user?._id)) throw new Error("Checkout account changed");
+    };
+    return Object.fromEntries(Object.entries(api).map(([key, fn]) => [key, async (...args) => {
+      assertOwner();
+      const response = await fn(...args);
+      assertOwner();
+      return response;
+    }]));
+  }, [user?._id]);
+  const settled = useRef(new Set());
+  const settle = useCallback((orderId, lines) => {
+    if (!mounted.current || !isCurrentCustomer(user?._id) || settled.current.has(orderId)) return;
+    settled.current.add(orderId);
+    settlePurchase(lines);
+  }, [user?._id, settlePurchase]);
 
   useEffect(() => {
     if (typeof awaitCartSettled === "function") {
@@ -48,7 +78,6 @@ export default function CheckoutView() {
   const [address, setAddress] = useState(EMPTY_ADDRESS);
   const [selectedSavedAddrId, setSelectedSavedAddrId] = useState(null);
   const [serviceability, setServiceability] = useState(null);
-  const [checking, setChecking] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(null);
@@ -84,6 +113,7 @@ export default function CheckoutView() {
     process.env.NEXT_PUBLIC_ENABLE_STORE_CHECKOUT === true;
 
   const updatePendingVerification = useCallback((data) => {
+    if (!mounted.current || !isCurrentCustomer(user?._id)) return;
     setPendingVerification(data);
     try {
       const raw = window.sessionStorage.getItem(CHECKOUT_ATTEMPT_KEY);
@@ -97,7 +127,7 @@ export default function CheckoutView() {
         window.sessionStorage.setItem(CHECKOUT_ATTEMPT_KEY, JSON.stringify(current));
       }
     } catch {}
-  }, []);
+  }, [user?._id, CHECKOUT_ATTEMPT_KEY]);
 
   // Restore active checkout attempt from sessionStorage to prevent duplicate orders across refreshes
   // Authoritative server orders (with orderId) are NEVER discarded solely because a local timer expires!
@@ -125,8 +155,9 @@ export default function CheckoutView() {
             .then((res) => {
               if (res?.success && res.status === "paid") {
                 const isHeld = res.outcome === "held" || Boolean(res.order?.fulfillmentHold?.active);
-                clear();
+                settle(parsed.orderId, parsed.purchasedLines);
                 setConfirmed({
+                  checkoutToken: token,
                   ...(res.order || { orderId: parsed.orderId }),
                   outcome: isHeld ? "held" : "paid",
                   holdReason: isHeld ? (res.order?.fulfillmentHold?.reason || res.message) : undefined,
@@ -164,8 +195,8 @@ export default function CheckoutView() {
             .finally(() => {
               setVerifyingPending(false);
             });
-        } else if (parsed?.checkoutKey && Date.now() - (parsed.createdAt || 0) < 30 * 60 * 1000) {
-          // Unsubmitted client-side draft within 30 minutes
+        } else if (parsed?.checkoutKey && parsed.checkoutRecoverySecret) {
+          // A missing response can still mean an order was created. Keep its idempotency key.
           setAttempt(parsed);
         } else {
           // Stale local client draft without any server order — clean up draft key
@@ -175,7 +206,7 @@ export default function CheckoutView() {
     } catch {
       /* ignore storage read error */
     }
-  }, [clear, notify, updatePendingVerification]);
+  }, [settle, notify, updatePendingVerification, ordersApi, CHECKOUT_ATTEMPT_KEY]);
 
   const handleDiscardAttempt = useCallback(async () => {
     const orderId = attempt?.orderId || pendingVerification?.orderId;
@@ -222,8 +253,9 @@ export default function CheckoutView() {
       // Step 2: If payment was captured or already paid, display confirmed or held order screen
       if (verifyRes?.success && verifyRes.status === "paid") {
         const isHeld = verifyRes.outcome === "held" || Boolean(verifyRes.order?.fulfillmentHold?.active);
-        clear();
+        settle(orderId, attempt?.purchasedLines);
         setConfirmed({
+          checkoutToken,
           ...(verifyRes.order || { orderId }),
           outcome: isHeld ? "held" : "paid",
           holdReason: isHeld ? (verifyRes.order?.fulfillmentHold?.reason || verifyRes.message) : undefined,
@@ -310,7 +342,7 @@ export default function CheckoutView() {
     } finally {
       setVerifyingPending(false);
     }
-  }, [attempt, pendingVerification, updatePendingVerification, clear, notify]);
+  }, [attempt, pendingVerification, updatePendingVerification, settle, notify, ordersApi, CHECKOUT_ATTEMPT_KEY]);
 
   // Prefill address from authenticated user if available
   useEffect(() => {
@@ -348,7 +380,24 @@ export default function CheckoutView() {
   }, [user]);
 
   useEffect(() => {
+    let active = true;
+    const pin = address.pincode;
     setServiceability(null);
+    if (!apiConfigured || !/^\d{6}$/.test(pin)) return;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await api.serviceability(pin);
+        if (!active) return;
+        if (result.storeId !== STORE_ID || result.pincode !== pin) throw new Error("Invalid route");
+        setServiceability(result.serviceable === false ? "Delivery is unavailable for this PIN code."
+            : result.serviceable !== true ? "Courier availability is currently unknown."
+            : result.codAvailable === false ? "Delivery available. Cash on delivery unavailable."
+            : "Delivery available.");
+      } catch {
+        if (active) setServiceability("Courier availability is currently unknown.");
+      }
+    }, 450);
+    return () => { active = false; clearTimeout(timer); };
   }, [address.pincode]);
 
   // Discount calculation
@@ -457,27 +506,6 @@ export default function CheckoutView() {
     }
   }
 
-  async function checkPincode() {
-    if (!/^\d{6}$/.test(address.pincode)) {
-      setError("Please enter a valid 6-digit PIN code.");
-      return;
-    }
-    setChecking(true);
-    setError("");
-    try {
-      if (apiConfigured) {
-        const result = await ordersApi.serviceability(address.pincode, paymentMethod === "cod");
-        setServiceability(result);
-      } else {
-        setServiceability({ serviceable: true, codAvailable: true });
-      }
-    } catch (err) {
-      setError(err.message || "Unable to check pincode delivery.");
-    } finally {
-      setChecking(false);
-    }
-  }
-
   // Retry verifying a pending payment without charging the customer again
   async function handleRetryVerification() {
     const targetOrder = pendingVerification || (attempt?.orderId ? {
@@ -500,8 +528,9 @@ export default function CheckoutView() {
 
       if (verifyRes?.success && verifyRes.status === "paid") {
         const isHeld = verifyRes.outcome === "held" || Boolean(verifyRes.order?.fulfillmentHold?.active);
-        clear();
+        settle(targetOrder.orderId, attempt?.purchasedLines);
         setConfirmed({
+          checkoutToken: targetOrder.checkoutToken,
           ...(verifyRes.order || { orderId: targetOrder.orderId }),
           outcome: isHeld ? "held" : "paid",
           holdReason: isHeld ? (verifyRes.order?.fulfillmentHold?.reason || verifyRes.message) : undefined,
@@ -641,29 +670,19 @@ export default function CheckoutView() {
       };
 
       // ---------------------------------------------------------------------
+      currentAttempt = { ...currentAttempt, purchasedLines: orderPayload.items };
+      setAttempt(currentAttempt);
+      try { window.sessionStorage.setItem(CHECKOUT_ATTEMPT_KEY, JSON.stringify(currentAttempt)); } catch {}
       // 1. CASH ON DELIVERY (COD) FLOW
       // ---------------------------------------------------------------------
       if (paymentMethod === "cod") {
         const result = await ordersApi.createCod(orderPayload);
 
-        if (result?.success && result.order?.orderId) {
-          clear();
-          setConfirmed(result.order);
+        if (result?.success && result.order?.orderId && result.order.outcome === "order_placed_cod") {
+          settle(result.order.orderId, currentAttempt.purchasedLines);
+          setConfirmed({ ...result.order, checkoutToken: currentAttempt.checkoutRecoverySecret });
           setAttempt(null);
-          try {
-            window.sessionStorage.removeItem(CHECKOUT_ATTEMPT_KEY);
-            // Save last guest order info for seamless claim on account page
-            if (!user && result.order.checkoutToken) {
-              window.sessionStorage.setItem(
-                "hoq_last_guest_order",
-                JSON.stringify({
-                  orderId: result.order.orderId,
-                  token: result.order.checkoutToken,
-                  createdAt: Date.now(),
-                })
-              );
-            }
-          } catch {}
+          try { window.sessionStorage.removeItem(CHECKOUT_ATTEMPT_KEY); } catch {}
           return;
         }
 
@@ -689,15 +708,16 @@ export default function CheckoutView() {
       }
 
       // Update attempt with server assigned orderId for seamless recovery
-      currentAttempt.orderId = serverOrder.orderId;
+      currentAttempt = { ...currentAttempt, orderId: serverOrder.orderId };
+      setAttempt(currentAttempt);
       try {
         window.sessionStorage.setItem(CHECKOUT_ATTEMPT_KEY, JSON.stringify(currentAttempt));
       } catch {}
 
       // Handle 100% coupon zero-payable prepaid orders (already settled without gateway)
-      if (serverOrder.isZeroPayable || serverOrder.outcome === "paid_settled") {
-        clear();
-        setConfirmed(serverOrder);
+      if (serverOrder.outcome === "paid_settled" || serverOrder.outcome === "held_for_review") {
+        if (serverOrder.paymentStatus === "paid") settle(serverOrder.orderId, currentAttempt.purchasedLines);
+        setConfirmed({ ...serverOrder, outcome: serverOrder.outcome === "held_for_review" ? "held" : "paid", checkoutToken: currentAttempt.checkoutRecoverySecret });
         setAttempt(null);
         try {
           window.sessionStorage.removeItem(CHECKOUT_ATTEMPT_KEY);
@@ -705,6 +725,12 @@ export default function CheckoutView() {
         return;
       }
 
+      if (serverOrder.outcome !== "awaiting_payment" || serverOrder.requiresPayment !== true ||
+          !serverOrder.razorpayOrderId || !serverOrder.key || serverOrder.currency !== "INR" ||
+          !Number.isSafeInteger(serverOrder.payablePaise) || serverOrder.payablePaise <= 0 ||
+          serverOrder.amount !== serverOrder.payablePaise) {
+        throw new Error("Payment cannot start. Check your existing order status.");
+      }
       // Launch Razorpay Checkout Modal
       const razorpayOptions = {
         key: serverOrder.key || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
@@ -723,6 +749,7 @@ export default function CheckoutView() {
         },
         modal: {
           ondismiss: async function () {
+            if (!mounted.current || !isCurrentCustomer(user?._id)) return;
             // NEVER clear cart when modal is closed!
             setPlacing(false);
             isSubmittingRef.current = false;
@@ -730,6 +757,7 @@ export default function CheckoutView() {
           },
         },
         handler: async function (response) {
+          if (!mounted.current || !isCurrentCustomer(user?._id)) return;
           try {
             setPlacing(true);
             const tokenToVerify = serverOrder.checkoutToken || currentAttempt.checkoutRecoverySecret;
@@ -744,8 +772,9 @@ export default function CheckoutView() {
             // NEVER display paid status without verified backend response
             if (verifyRes?.success && verifyRes.status === "paid") {
               const isHeld = verifyRes.outcome === "held" || Boolean(verifyRes.order?.fulfillmentHold?.active);
-              clear();
+              settle(serverOrder.orderId, currentAttempt.purchasedLines);
               setConfirmed({
+                checkoutToken: tokenToVerify,
                 ...(verifyRes.order || serverOrder),
                 outcome: isHeld ? "held" : "paid",
                 holdReason: isHeld ? (verifyRes.order?.fulfillmentHold?.reason || verifyRes.message) : undefined,
@@ -754,16 +783,6 @@ export default function CheckoutView() {
               updatePendingVerification(null);
               try {
                 window.sessionStorage.removeItem(CHECKOUT_ATTEMPT_KEY);
-                if (!user && (serverOrder.checkoutToken || tokenToVerify)) {
-                  window.sessionStorage.setItem(
-                    "hoq_last_guest_order",
-                    JSON.stringify({
-                      orderId: serverOrder.orderId,
-                      token: serverOrder.checkoutToken || tokenToVerify,
-                      createdAt: Date.now(),
-                    })
-                  );
-                }
               } catch {}
             } else {
               // Gateway captured payment but server reconciliation pending
@@ -1145,7 +1164,7 @@ export default function CheckoutView() {
                           src={thumb}
                           alt={product.name}
                           fill
-                          unoptimized={/^https?:\/\//.test(thumb)}
+                          unoptimized={bypassOptimization(thumb)}
                           className="object-cover object-top"
                           sizes="56px"
                         />
@@ -1245,6 +1264,7 @@ export default function CheckoutView() {
                   error={error}
                   onContinue={proceedToPayment}
                 />
+                {serviceability && <p role="status" className="mt-2 text-xs text-muted">{serviceability}</p>}
               </div>
             ) : (
               /* STEP 2: Payment Method */
@@ -1522,7 +1542,7 @@ export default function CheckoutView() {
                         src={thumb}
                         alt={product.name}
                         fill
-                        unoptimized={/^https?:\/\//.test(thumb)}
+                        unoptimized={bypassOptimization(thumb)}
                         className="object-cover object-top"
                         sizes="56px"
                       />

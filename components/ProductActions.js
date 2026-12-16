@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useStore } from "@/components/StoreProvider";
+import { useProductActions } from "@/components/StoreProvider";
 
 function CheckIcon({ size = 13 }) {
   return (
@@ -23,7 +23,7 @@ function CheckIcon({ size = 13 }) {
 }
 
 export function AddToBagButton({ product, className = "", iconOnly = false, children }) {
-  const { add } = useStore();
+  const { add } = useProductActions();
   const [justAdded, setJustAdded] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -84,7 +84,7 @@ export function AddToBagButton({ product, className = "", iconOnly = false, chil
 
 export function BuyNowButton({ product, className = "", children }) {
   const router = useRouter();
-  const { add, closeCart } = useStore();
+  const { add, closeCart } = useProductActions();
   const [navigating, setNavigating] = useState(false);
 
   const handleClick = async (e) => {

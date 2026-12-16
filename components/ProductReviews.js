@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { reviewsApi } from "@/lib/api/reviews";
-import { apiConfigured } from "@/lib/api/client";
+import { apiConfigured, STORE_ID } from "@/lib/api/client";
 import Stars from "@/components/Stars";
-import { reviews as seedReviews } from "@/lib/data";
 import { useStore } from "@/components/StoreProvider";
 
 function RatingInput({ value, onChange }) {
@@ -31,7 +30,8 @@ function RatingInput({ value, onChange }) {
 
 export default function ProductReviews({ product }) {
   const { notify } = useStore() || {};
-  const [reviews, setReviews] = useState(product.id && /^[a-f\d]{24}$/i.test(String(product.id)) ? [] : seedReviews);
+  const [reviews, setReviews] = useState([]);
+  const [stats, setStats] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState({ name: "", rating: 5, title: "", body: "" });
   const [error, setError] = useState(null);
@@ -42,7 +42,10 @@ export default function ProductReviews({ product }) {
     if (!apiConfigured || !/^[a-f\d]{24}$/i.test(String(product.id))) return;
     let active = true;
     reviewsApi.list(product.id).then(data => {
-      if (active) setReviews((data.reviews || []).map(r => ({
+      if (!active) return;
+      if (!data.success || data.storeId !== STORE_ID || !data.stats || !Array.isArray(data.reviews)) throw Error("Unable to load reviews.");
+      setStats(data.stats);
+      setReviews((data.reviews || []).map(r => ({
         id:r._id, name:r.user?.name || r.userName || "Customer", rating:Number(r.rating)||0,
         title:r.title || "Review", body:r.comment || "", date:r.createdAt ? new Date(r.createdAt).toLocaleDateString("en-IN") : "", verified:Boolean(r.isVerifiedPurchase),
       })));
@@ -50,12 +53,10 @@ export default function ProductReviews({ product }) {
     return () => {active = false;};
   }, [product.id]);
 
-  const average =
-    reviews.reduce((sum, review) => sum + review.rating, 0) / (reviews.length || 1);
-
-  const distribution = [5, 4, 3, 2, 1].map((star) => ({
-    star,
-    count: reviews.filter((review) => review.rating === star).length,
+  const average = stats?.averageRating ?? 0;
+  const total = stats?.totalReviews ?? 0;
+  const distribution = [5, 4, 3, 2, 1].map(star => ({
+    star, count: stats?.ratingDistribution[star] ?? 0,
   }));
 
   async function submit(event) {
@@ -73,12 +74,13 @@ export default function ProductReviews({ product }) {
 
     if (isLive) {
       try {
-        await reviewsApi.create(product.id, {
+        const result = await reviewsApi.create(product.id, {
           rating: draft.rating,
           title: draft.title.trim(),
           comment: draft.body.trim(),
           name: draft.name.trim(),
         });
+        if (!result?.success || result.review?.storeId !== STORE_ID || result.review?.status !== "pending") throw Error("Unable to confirm review submission.");
         setFormOpen(false);
         const successMsg = "Review submitted for moderation. It will appear after approval.";
         setNotice(successMsg);
@@ -92,31 +94,13 @@ export default function ProductReviews({ product }) {
       return;
     }
 
-    // Local/mock product fallback with brief simulated async latency
-    setTimeout(() => {
-      setReviews((current) => [
-        {
-          id: Date.now(),
-          name: draft.name.trim(),
-          rating: draft.rating,
-          title: draft.title.trim(),
-          body: draft.body.trim(),
-          date: new Date().toLocaleDateString("en-IN"),
-          verified: false,
-        },
-        ...current,
-      ]);
-      setDraft({ name: "", rating: 5, title: "", body: "" });
-      setFormOpen(false);
-      setSending(false);
-      const successMsg = "Thank you! Your review has been submitted successfully.";
-      setNotice(successMsg);
-      if (notify) notify(successMsg);
-    }, 400);
+    setSending(false);
+    setError("Reviews are unavailable for this item.");
   }
 
   return (
     <section aria-label="Customer reviews" className="mt-12 border-t border-pine-950/10 pt-8 lg:mt-16">
+      {!formOpen && error && <p role="alert">{error}</p>}
       {notice && (
         <div
           role="status"
@@ -146,7 +130,7 @@ export default function ProductReviews({ product }) {
             Ratings &amp; reviews
           </h2>
           <p className="mt-1 text-xs text-muted">
-            {product.reviews} ratings · {reviews.length} written reviews
+            {total} ratings · {reviews.length} reviews shown
           </p>
         </div>
         {!formOpen ? (
@@ -172,7 +156,7 @@ export default function ProductReviews({ product }) {
                 <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-pine-950/10">
                   <span
                     className="block h-full rounded-full bg-[#f9a000]"
-                    style={{ width: `${reviews.length ? (row.count / reviews.length) * 100 : 0}%` }}
+                    style={{ width: `${total ? (row.count / total) * 100 : 0}%` }}
                   />
                 </span>
                 <span className="w-4 text-right font-inter text-[10px] tabular-nums text-muted">{row.count}</span>

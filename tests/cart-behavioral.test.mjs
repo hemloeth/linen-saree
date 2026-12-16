@@ -278,18 +278,31 @@ test("Cart Behavioral Concurrency & State Machine Suite", async (t) => {
     assert.equal(result.ready, true, "Checkout submission awaited queue completion before executing");
   });
 
-  await t.test("10. Authentication state changing (logout/login) awaits in-flight cart queue settlement", () => {
+  await t.test("10. Authentication state changing (logout/login) awaits in-flight cart queue settlement", async () => {
     const providerCode = fs.readFileSync(path.join(ROOT, "components", "StoreProvider.js"), "utf8");
     assert.match(
       providerCode,
       /const\s+authenticate\s*=\s*useCallback\s*\(\s*async[^{]*\{\s*if\s*\(\s*typeof\s+awaitCartSettled\s*===\s*"function"\s*\)\s*\{\s*await\s+awaitCartSettled\(\);/s,
       "authenticate awaits awaitCartSettled before proceeding"
     );
-    assert.match(
-      providerCode,
-      /const\s+logout\s*=\s*useCallback\s*\(\s*async[^{]*\{\s*if\s*\(\s*typeof\s+awaitCartSettled\s*===\s*"function"\s*\)\s*\{\s*await\s+awaitCartSettled\(\);/s,
-      "logout awaits awaitCartSettled before proceeding"
+    const match = providerCode.match(/const\s+logout\s*=\s*useCallback\((async\s*\(\)\s*=>\s*\{[\s\S]*?\n\s*\}),\s*\[/);
+    assert.ok(match, "logout callback exists");
+    const events = [];
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    const logout = new Function("awaitCartSettled", "accountApi", "changeAccount", "notify",
+      "return " + match[1])(
+      () => { events.push("waiting"); return pending; },
+      { logout: async () => { events.push("logout"); } },
+      account => { assert.equal(account, null); events.push("cleared"); },
+      message => assert.fail(message)
     );
+    const result = logout();
+    await Promise.resolve();
+    assert.deepEqual(events, ["waiting"]);
+    finish();
+    await result;
+    assert.deepEqual(events, ["waiting", "logout", "cleared"]);
   });
 
   await t.test("11. StoreProvider clear implementation participates in cartQueueRef and returns explicit results", () => {

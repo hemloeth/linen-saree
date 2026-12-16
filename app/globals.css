@@ -76,7 +76,7 @@ html {
 
   --font-display: var(--font-cinzel), Georgia, serif;
   --font-sans: Helvetica, Arial, ui-sans-serif, system-ui, sans-serif;
-  --font-inter: var(--font-inter), Helvetica, Arial, sans-serif;
+  --font-inter: var(--face-inter), Helvetica, Arial, sans-serif;
 }
 
 body {

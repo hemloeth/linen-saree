@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { startTransition, memo, useEffect, useState, useRef } from "react";
+import { useNearViewport } from "@/lib/useNearViewport";
 import ProductCard from "@/components/ProductCard";
 import SectionHeading from "@/components/SectionHeading";
 import productsApi, { fetchPaginatedProducts } from "@/lib/api/products";
 
 const PAGE_SIZE = 32;
+const FIRST_CARDS = 4;
+const ArrivalCard = memo(ProductCard);
 
 function getFetchPaginated() {
   if (typeof fetchPaginatedProducts === "function") return fetchPaginatedProducts;
@@ -41,14 +44,14 @@ function LoadingSpinner() {
 
 function ProductSkeletonGrid({ count = 8 }) {
   return (
-    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+    <div className="grid motion-safe:animate-pulse grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="flex h-full flex-col rounded-lg border border-pine-950/[0.06] bg-white overflow-hidden">
-          <div className="aspect-[3/4] w-full animate-pulse bg-chip" />
+          <div className="aspect-[3/4] w-full bg-chip" />
           <div className="p-2 sm:p-2.5 space-y-1.5">
-            <div className="h-3 w-4/5 animate-pulse rounded bg-chip" />
-            <div className="h-3 w-1/2 animate-pulse rounded bg-chip" />
-            <div className="h-[34px] w-full animate-pulse rounded-md bg-chip" />
+            <div className="h-3 w-4/5 rounded bg-chip" />
+            <div className="h-3 w-1/2 rounded bg-chip" />
+            <div className="h-[34px] w-full rounded-md bg-chip" />
           </div>
         </div>
       ))}
@@ -60,7 +63,7 @@ function ProductSkeletonGrid({ count = 8 }) {
 const CACHE_TTL_MS = 60 * 1000;
 let cachedNewArrivals = null;
 
-export default function NewArrivalsSection() {
+function NewArrivalsSection() {
   const isCacheValid = cachedNewArrivals && Date.now() - (cachedNewArrivals.timestamp || 0) < CACHE_TTL_MS;
   const [products, setProducts] = useState(() => (isCacheValid ? cachedNewArrivals.products : []));
   const [page, setPage] = useState(() => (isCacheValid ? cachedNewArrivals.page : 1));
@@ -107,10 +110,14 @@ export default function NewArrivalsSection() {
         const loaded = data.products || [];
         const tPages = data.pagination?.totalPages || 1;
         const tCount = data.pagination?.totalProducts || loaded.length || 0;
-        setProducts(loaded);
-        setPage(1);
-        setTotalPages(tPages);
-        setTotalProducts(tCount);
+        // Keep the existing skeleton visible while React prepares the grid.
+        startTransition(() => {
+          setProducts(loaded);
+          setPage(1);
+          setTotalPages(tPages);
+          setTotalProducts(tCount);
+          setInitialLoading(false);
+        });
         cachedNewArrivals = {
           products: loaded,
           page: 1,
@@ -122,11 +129,7 @@ export default function NewArrivalsSection() {
       .catch((err) => {
         if (!active) return;
         setError(err.message || "Failed to load new arrivals");
-      })
-      .finally(() => {
-        if (active) {
-          setInitialLoading(false);
-        }
+        setInitialLoading(false);
       });
 
     return () => {
@@ -200,6 +203,8 @@ export default function NewArrivalsSection() {
   };
 
   const hasMore = page < totalPages;
+  const [nextRowsRef, nearRows, revealRows] = useNearViewport("0px");
+  const showAll = nearRows || page > 1;
 
   return (
     <section aria-label="New Arrivals" id="new-arrivals" className="py-8 lg:py-14">
@@ -219,7 +224,7 @@ export default function NewArrivalsSection() {
         </div>
 
         {initialLoading ? (
-          <ProductSkeletonGrid count={10} />
+          <ProductSkeletonGrid count={8} />
         ) : error ? (
           <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-center">
             <p role="alert" className="text-sm font-medium text-red-700">
@@ -239,9 +244,24 @@ export default function NewArrivalsSection() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
-              {products.map((product) => (
-                <ProductCard key={product.id} product={product} />
+            <div ref={nextRowsRef} onFocusCapture={revealRows} className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 lg:grid-cols-4 lg:gap-6">
+              {products.map((product, index) => showAll || index < FIRST_CARDS ? (
+                <ArrivalCard key={product.id} product={product} />
+              ) : (
+                <div
+                  key={product.id}
+                  id={`product-card-${product.id}`}
+                  className="rounded-lg border border-cream-border/70 bg-cream-surface"
+                >
+                  <div className="aspect-[3/4] rounded-t-lg bg-chip" />
+                  <a
+                    href={`/product/${product.id}`}
+                    className="block h-24 p-2 font-display text-xs sm:h-28"
+                    onFocus={revealRows}
+                  >
+                    {product.name}
+                  </a>
+                </div>
               ))}
             </div>
 
@@ -291,3 +311,5 @@ export default function NewArrivalsSection() {
     </section>
   );
 }
+
+export default memo(NewArrivalsSection);

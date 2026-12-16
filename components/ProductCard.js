@@ -1,11 +1,12 @@
 "use client";
 
 import Image from "next/image";
+import { bypassOptimization } from "@/lib/catalog-images.mjs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { AddToBagButton, BuyNowButton } from "@/components/ProductActions";
-import { useStore } from "@/components/StoreProvider";
+import { useWishlistActions } from "@/components/StoreProvider";
 import { discountPercent, formatINR } from "@/lib/data";
 
 const HOVER_INTERVAL = 1100;
@@ -62,7 +63,7 @@ function BoltIcon({ size = 10 }) {
 
 export default function ProductCard({ product, variant = "default" }) {
   const router = useRouter();
-  const { isWished, toggleWishlist } = useStore();
+  const { isWished, toggleWishlist } = useWishlistActions();
   const gallery = useMemo(
     () => (product.gallery?.length ? product.gallery : [product.image]),
     [product.gallery, product.image]
@@ -100,40 +101,33 @@ export default function ProductCard({ product, variant = "default" }) {
     }
   }, [product.id]);
 
-  // Start image cycling only on desktop hover (intent-based pre-warming)
+  // Only keep the current overlay and its successor mounted. The cover
+  // remains visible while the next image loads, even on a slow connection.
+  const [cycling, setCycling] = useState(false);
   const startCycle = useCallback(() => {
-    prefetchProduct();
-    if (gallery.length < 2) return;
-    if (typeof window !== "undefined") {
-      // Touch-only screens do not support hover intent cycling
-      if (window.matchMedia && !window.matchMedia("(hover: hover)").matches) return;
-      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    }
-
-    // Pre-warm next frames only when hovered
-    gallery.slice(1).forEach((src) => {
-      if (typeof window !== "undefined" && src) {
-        const img = new window.Image();
-        img.src = src;
+    if (!window.matchMedia("(hover: hover)").matches) return;
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      prefetchProduct();
+      if (gallery.length > 1 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setCycling(true);
       }
-    });
-
-    clearInterval(timerRef.current);
-    let next = 0;
-    timerRef.current = setInterval(() => {
-      next = (next + 1) % gallery.length;
-      setFrame(next);
-    }, HOVER_INTERVAL);
+    }, 150);
   }, [gallery, prefetchProduct]);
 
   const stopCycle = useCallback(() => {
-    clearInterval(timerRef.current);
+    clearTimeout(timerRef.current);
+    setCycling(false);
     setFrame(0);
   }, []);
 
   useEffect(() => {
-    return () => clearInterval(timerRef.current);
-  }, []);
+    if (!cycling) return;
+    const timer = setInterval(() => setFrame(current => (current + 1) % gallery.length), HOVER_INTERVAL);
+    return () => clearInterval(timer);
+  }, [cycling, gallery.length]);
+
+  useEffect(() => () => clearTimeout(timerRef.current), []);
 
   return (
     <article
@@ -142,14 +136,15 @@ export default function ProductCard({ product, variant = "default" }) {
         isCompact ? "text-[11px]" : ""
       }`}
       onMouseEnter={startCycle}
-      onTouchStart={prefetchProduct}
       onMouseLeave={stopCycle}
     >
       {/* ── Image Stage ── */}
       <div className="relative aspect-[3/4] w-full overflow-hidden rounded-t-lg bg-cream-card/60">
         <Link
           href={`/product/${product.id}`}
-          prefetch={true}
+          prefetch={false}
+          onFocus={prefetchProduct}
+          onTouchStart={prefetchProduct}
           onClick={handleOpenProduct}
           aria-label={product.name}
           className="absolute inset-0 block cursor-pointer"
@@ -159,19 +154,19 @@ export default function ProductCard({ product, variant = "default" }) {
             <span className="absolute inset-0 z-0">
               <Image
                 src={gallery[0]}
-                unoptimized={/^https?:\/\//.test(gallery[0] || "")}
+                unoptimized={bypassOptimization(gallery[0] || "")}
                 alt={product.name}
                 fill
-                quality={85}
-                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                sizes="(max-width: 767px) calc(50vw - 16px), (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 300px"
                 className="h-full w-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transform-none"
               />
             </span>
           )}
 
           {/* Additional frames layered on top with smooth cross-fade */}
-          {gallery.slice(1).map((src, idx) => {
-            const frameIndex = idx + 1;
+          {cycling && [frame, (frame + 1) % gallery.length].map(frameIndex => {
+            if (!frameIndex) return null;
+            const src = gallery[frameIndex];
             const isCurrent = frame === frameIndex;
             return (
               <span
@@ -183,11 +178,10 @@ export default function ProductCard({ product, variant = "default" }) {
               >
                 <Image
                   src={src}
-                  unoptimized={/^https?:\/\//.test(src || "")}
+                  unoptimized={bypassOptimization(src || "")}
                   alt=""
                   fill
-                  quality={85}
-                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                  sizes="(max-width: 767px) calc(50vw - 16px), (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 300px"
                   className="h-full w-full object-cover object-top motion-reduce:transform-none"
                 />
               </span>
@@ -281,7 +275,9 @@ export default function ProductCard({ product, variant = "default" }) {
           >
             <Link
               href={`/product/${product.id}`}
-              prefetch={true}
+              prefetch={false}
+              onFocus={prefetchProduct}
+              onTouchStart={prefetchProduct}
               onClick={handleOpenProduct}
               className="hover:underline underline-offset-2 cursor-pointer"
             >
