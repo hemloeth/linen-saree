@@ -82,7 +82,6 @@ function ScopedCheckout() {
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(null);
   const [attempt, setAttempt] = useState(null);
-  const [copiedToken, setCopiedToken] = useState(false);
 
   // Instant scroll to top on order confirmation so the user is immediately on the confirmation banner
   useEffect(() => {
@@ -564,17 +563,6 @@ function ScopedCheckout() {
     }
   }
 
-  // Copy Capability Token for Guest
-  function copyCapabilityToken(token) {
-    if (!token) return;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(token);
-      setCopiedToken(true);
-      notify("Capability token copied to clipboard");
-      setTimeout(() => setCopiedToken(false), 3000);
-    }
-  }
-
   // Submit Order (Real backend COD or Razorpay with full failure protection)
   async function submit(e) {
     if (e) e.preventDefault();
@@ -839,7 +827,7 @@ function ScopedCheckout() {
   // -------------------------------------------------------------------------
   if (confirmed) {
     const isGuest = !user;
-    const checkoutToken = confirmed.checkoutToken || attempt?.checkoutRecoverySecret;
+    const trackingHref = confirmed.orderId ? `/track-order?orderId=${encodeURIComponent(confirmed.orderId)}` : "/track-order";
     const isHeld = confirmed.outcome === "held" || Boolean(confirmed.fulfillmentHold?.active);
 
     return (
@@ -932,28 +920,10 @@ function ScopedCheckout() {
             </span>
           </div>
 
-          {/* Secure Guest Order Recovery Capability Token Section */}
-          {isGuest && checkoutToken && (
-            <div className="mt-4 rounded-xl border border-pine-900/20 bg-white p-4 text-left">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-pine-900">
-                  Guest Order Capability Token
-                </span>
-                <button
-                  type="button"
-                  onClick={() => copyCapabilityToken(checkoutToken)}
-                  className="cursor-pointer inline-flex items-center gap-1 rounded-md bg-pine-900/10 px-2.5 py-1 text-[11px] font-semibold text-pine-900 transition hover:bg-pine-900 hover:text-white"
-                >
-                  {copiedToken ? "Copied! ✓" : "Copy Token"}
-                </button>
-              </div>
-              <p className="mt-1.5 font-mono text-xs break-all text-pine-950 bg-linen/40 p-2 rounded">
-                {checkoutToken}
-              </p>
-              <p className="mt-2 text-[11px] text-muted leading-relaxed">
-                Save this capability token. If you sign up or log in later, you can securely claim and link this order to your account from the <strong>My Orders</strong> page.
-              </p>
-            </div>
+          {isGuest && (
+            <p className="mt-4 text-sm text-pine-900">
+              Track this order with your order number and the email you used at checkout. No sign-in needed.
+            </p>
           )}
         </div>
 
@@ -966,10 +936,10 @@ function ScopedCheckout() {
             <span aria-hidden="true" className="text-sm font-bold">→</span>
           </Link>
           <Link
-            href="/orders"
+            href={isGuest ? trackingHref : "/orders"}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg border border-pine-900/30 bg-white px-7 py-3.5 font-inter text-xs font-semibold uppercase tracking-wider text-pine-900 shadow-xs transition-all duration-200 hover:bg-pine-900 hover:text-white active:scale-[0.98] cursor-pointer"
           >
-            <span>View Your Orders</span>
+            <span>{isGuest ? "Track This Order" : "View Your Orders"}</span>
           </Link>
         </div>
       </div>

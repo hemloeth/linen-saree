@@ -146,7 +146,7 @@ function AccountOrders() {
     setClaimMessage("");
 
     if (!claimOrderId || !claimToken) {
-      setClaimError("Both Order Reference and Checkout Capability Token are required.");
+      setClaimError("Both Order Reference and Saved order code are required.");
       return;
     }
 
@@ -160,10 +160,10 @@ function AccountOrders() {
         notify("Guest order linked to your account");
         await loadOrders();
       } else {
-        setClaimError(res?.message || "Failed to claim order. Please verify token.");
+        setClaimError(res?.message || "Failed to claim order. Please check your saved code.");
       }
     } catch (err) {
-      setClaimError(err.message || "Invalid order reference or capability token.");
+      setClaimError(err.message || "Invalid order reference or saved code.");
     } finally {
       setClaimBusy(false);
     }
@@ -274,8 +274,10 @@ function AccountOrders() {
               Placed an order as a guest?
             </h3>
             <p className="mt-1 text-xs text-muted">
-              Link past guest orders to your account using the checkout capability token provided during checkout.
+              Use your order number and checkout email to <a className="underline" href="/track-order">track a guest order</a>.
             </p>
+            <details className="mt-4 text-xs">
+              <summary className="cursor-pointer">Link an older order with a saved code</summary>
             <form onSubmit={handleClaimGuestOrder} className="mt-4 space-y-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <input
@@ -288,7 +290,7 @@ function AccountOrders() {
                 <input
                   required
                   type="password"
-                  placeholder="Checkout Capability Token"
+                  placeholder="Saved order code"
                   value={claimToken}
                   onChange={(e) => setClaimToken(e.target.value)}
                   className="rounded border border-pine-950/20 px-3 py-2 text-xs focus:border-pine-900 focus:outline-none"
@@ -304,6 +306,7 @@ function AccountOrders() {
                 {claimBusy ? "Verifying…" : "Link Order to Account"}
               </button>
             </form>
+            </details>
           </div>
         </div>
       ) : (
