@@ -26,14 +26,6 @@ const nextConfig = {
     imageSizes: [16, 32, 48, 64, 96, 128, 160, 192, 256, 320],
     remotePatterns: catalogHosts.map(hostname => ({ protocol: "https", hostname, port: "", pathname: "/**" })),
   },
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
-      },
-    },
-  },
   async rewrites() {
     const backendUrl = (process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
     if (!backendUrl) {
