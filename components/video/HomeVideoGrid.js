@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useHomeVideo } from "@/lib/useHomeVideo";
 import Image from "next/image";
 import { bypassOptimization } from "@/lib/catalog-images.mjs";
 import Link from "next/link";
 import { formatINR, discountPercent } from "@/lib/data";
 import { useWishlistActions } from "@/components/StoreProvider";
-import { useVideoCoordinator } from "@/components/video/useVideoCoordinator";
 
 function PlayIcon({ className = "h-4 w-4" }) {
   return (
@@ -32,40 +31,15 @@ function HeartIcon({ filled = false, size = 15 }) {
   );
 }
 
-/**
- * Coordinated Video Card
- * - Controlled by centralized useVideoCoordinator
- * - Desktop: exactly 4 videos per row, all four autoplay simultaneously when visible
- * - Mobile: up to 2 videos autoplay simultaneously with fair scheduling
- * - Lazy-attached sources and zero offscreen metadata overhead
- * - Poster remains visible until first frame actually renders (zero black flash)
- */
-function VideoProductCard({ product, isPlaying, isNearViewport, registerCard, unregisterCard, onTogglePlay }) {
-  const containerRef = useRef(null);
-  const videoRef = useRef(null);
-  const [hasRenderedFrame, setHasRenderedFrame] = useState(false);
+function VideoProductCard({ product }) {
+  const { videoRef, isPlaying, togglePlay } = useHomeVideo(product.video);
   const { isWished, toggleWishlist } = useWishlistActions();
   const wished = isWished(product.id);
   const off = discountPercent(product);
 
-  useEffect(() => {
-    const el = containerRef.current;
-    const vid = videoRef.current;
-    if (!el) return;
-
-    registerCard(product.id, el, vid);
-
-    return () => {
-      unregisterCard(product.id);
-    };
-  }, [product.id, registerCard, unregisterCard]);
-
-  const showVideo = isPlaying && hasRenderedFrame;
-
   return (
     <article
       id={`video-card-${product.id}`}
-      ref={containerRef}
       className="group relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-pine-950 shadow-md ring-1 ring-black/10 transition-all duration-300 hover:shadow-2xl"
     >
       <Link
@@ -89,7 +63,7 @@ function VideoProductCard({ product, isPlaying, isNearViewport, registerCard, un
           quality={100}
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
           className={`object-cover object-top transition-all duration-500 ease-out group-hover:scale-105 ${
-            showVideo ? "opacity-0 pointer-events-none" : "opacity-100"
+            isPlaying ? "opacity-0 pointer-events-none" : "opacity-100"
           }`}
         />
 
@@ -97,20 +71,14 @@ function VideoProductCard({ product, isPlaying, isNearViewport, registerCard, un
         {product.video && (
           <video
             ref={videoRef}
-            src={isNearViewport || isPlaying ? product.video : undefined}
-            poster={product.image}
             loop
             muted
             playsInline
-            preload={isNearViewport || isPlaying ? "metadata" : "none"}
+            preload="none"
             disablePictureInPicture
             disableRemotePlayback
-            onPlaying={() => setHasRenderedFrame(true)}
-            onPause={() => {
-              if (!isPlaying) setHasRenderedFrame(false);
-            }}
             className={`h-full w-full object-cover object-top transition-opacity duration-300 group-hover:scale-105 ${
-              showVideo ? "opacity-100" : "opacity-0 pointer-events-none"
+              isPlaying ? "opacity-100" : "opacity-0 pointer-events-none"
             }`}
           />
         )}
@@ -167,7 +135,7 @@ function VideoProductCard({ product, isPlaying, isNearViewport, registerCard, un
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          onTogglePlay(product.id);
+          togglePlay();
         }}
         aria-label={isPlaying ? "Pause video" : "Play video"}
         className="absolute bottom-2.5 right-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-white shadow-md backdrop-blur-md transition-all hover:scale-110 hover:bg-pine-900 focus:outline-none cursor-pointer sm:h-8 sm:w-8"
@@ -183,19 +151,10 @@ function VideoProductCard({ product, isPlaying, isNearViewport, registerCard, un
 }
 
 export default function HomeVideoGrid({ videoProducts }) {
-  const { registerCard, unregisterCard, togglePlay, playingIds, nearViewportIds } = useVideoCoordinator();
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:gap-6">
       {videoProducts.map((product) => (
-        <VideoProductCard
-          key={product.id}
-          product={product}
-          isPlaying={playingIds.has(String(product.id))}
-          isNearViewport={nearViewportIds.has(String(product.id))}
-          registerCard={registerCard}
-          unregisterCard={unregisterCard}
-          onTogglePlay={togglePlay}
-        />
+        <VideoProductCard key={product.id} product={product} />
       ))}
     </div>
   );
