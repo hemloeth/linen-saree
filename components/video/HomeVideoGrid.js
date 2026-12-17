@@ -77,7 +77,7 @@ function VideoProductCard({ product }) {
             preload="none"
             disablePictureInPicture
             disableRemotePlayback
-            className={`h-full w-full object-cover object-top transition-opacity duration-300 group-hover:scale-105 ${
+            className={`h-full w-full object-cover object-center ${
               isPlaying ? "opacity-100" : "opacity-0 pointer-events-none"
             }`}
           />
