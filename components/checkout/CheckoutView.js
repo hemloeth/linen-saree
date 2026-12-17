@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useLayoutEffect, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import Image from "next/image";
 import { bypassOptimization } from "@/lib/catalog-images.mjs";
 import Link from "next/link";
@@ -78,17 +78,18 @@ function ScopedCheckout() {
   const [address, setAddress] = useState(EMPTY_ADDRESS);
   const [selectedSavedAddrId, setSelectedSavedAddrId] = useState(null);
   const [serviceability, setServiceability] = useState(null);
+  const [gatewayActive, setGatewayActive] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(null);
   const [attempt, setAttempt] = useState(null);
 
-  // Instant scroll to top on order confirmation so the user is immediately on the confirmation banner
-  useEffect(() => {
-    if (confirmed && typeof window !== "undefined") {
+  const confirmedId = confirmed?.orderId || confirmed?._id;
+  useLayoutEffect(() => {
+    if (confirmedId) {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     }
-  }, [confirmed]);
+  }, [confirmedId]);
 
   // In-flight payment recovery state if gateway verification times out
   const [pendingVerification, setPendingVerification] = useState(null);
@@ -128,10 +129,14 @@ function ScopedCheckout() {
     } catch {}
   }, [user?._id, CHECKOUT_ATTEMPT_KEY]);
 
+  const restoredAttempt = useRef(false);
   // Restore active checkout attempt from sessionStorage to prevent duplicate orders across refreshes
   // Authoritative server orders (with orderId) are NEVER discarded solely because a local timer expires!
   useEffect(() => {
     try {
+      // ScopedCheckout remounts for each account. Never replay an active modal on a store update.
+      if (restoredAttempt.current) return;
+      restoredAttempt.current = true;
       const savedAttempt = window.sessionStorage.getItem(CHECKOUT_ATTEMPT_KEY);
       if (savedAttempt) {
         const parsed = JSON.parse(savedAttempt);
@@ -720,6 +725,7 @@ function ScopedCheckout() {
         throw new Error("Payment cannot start. Check your existing order status.");
       }
       // Launch Razorpay Checkout Modal
+      let verifying = false;
       const razorpayOptions = {
         key: serverOrder.key || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
         amount: serverOrder.amount || serverOrder.payablePaise,
@@ -737,6 +743,8 @@ function ScopedCheckout() {
         },
         modal: {
           ondismiss: async function () {
+            if (verifying) return;
+            setGatewayActive(false);
             if (!mounted.current || !isCurrentCustomer(user?._id)) return;
             // NEVER clear cart when modal is closed!
             setPlacing(false);
@@ -745,8 +753,11 @@ function ScopedCheckout() {
           },
         },
         handler: async function (response) {
+          if (verifying) return;
+          verifying = true;
           if (!mounted.current || !isCurrentCustomer(user?._id)) return;
           try {
+            setGatewayActive(true);
             setPlacing(true);
             const tokenToVerify = serverOrder.checkoutToken || currentAttempt.checkoutRecoverySecret;
             const verifyRes = await ordersApi.verifyPayment({
@@ -794,6 +805,7 @@ function ScopedCheckout() {
             });
             setError(`Network timeout during payment verification. If funds were deducted, click 'Check Payment Status' below to complete your order without paying again.`);
           } finally {
+            setGatewayActive(false);
             setPlacing(false);
             isSubmittingRef.current = false;
           }
@@ -803,14 +815,16 @@ function ScopedCheckout() {
       const rzpInstance = new window.Razorpay(razorpayOptions);
 
       rzpInstance.on("payment.failed", function (response) {
-        setPlacing(false);
-        isSubmittingRef.current = false;
+        // Razorpay keeps the modal open for retries until dismissal.
+        if (verifying) return;
         const reason = response.error?.description || response.error?.reason || "Gateway declined transaction.";
         setError(`Payment failed: ${reason}. Your bag items have been preserved.`);
       });
 
+      setGatewayActive(true);
       rzpInstance.open();
     } catch (err) {
+      setGatewayActive(false);
       setError(err.message || "An unexpected error occurred while placing your order. Your bag is preserved.");
       setPlacing(false);
       isSubmittingRef.current = false;
@@ -823,6 +837,16 @@ function ScopedCheckout() {
   }
 
   // -------------------------------------------------------------------------
+  if (!confirmed && (gatewayActive || verifyingPending)) {
+    return (
+      <div role="status" aria-live="polite" className="fixed inset-0 z-[9999] flex flex-col items-center justify-center gap-4 bg-white px-6 text-center text-pine-950">
+        <span aria-hidden="true" className="h-10 w-10 animate-spin rounded-full border-2 border-pine-950/20 border-t-pine-950" />
+        <h1 className="font-serif text-2xl">Checking your payment</h1>
+        <p className="text-sm">Please keep this page open while we check your order status.</p>
+      </div>
+    );
+  }
+
   // ORDER CONFIRMED VIEW (Only reached after verified backend confirmation)
   // -------------------------------------------------------------------------
   if (confirmed) {

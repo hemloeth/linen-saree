@@ -99,6 +99,12 @@ export default function ScrollRestorer() {
     const isBackNavigation = isPopStateRef.current;
     isPopStateRef.current = false;
 
+    // Checkout controls its own step and confirmation positions, including UPI returns.
+    if (pathname === "/checkout" || pathname === "/checkout/") {
+      prevPathnameRef.current = pathname;
+      return;
+    }
+
     // Normal forward navigation via Link or initial page load/refresh:
     // ALWAYS start at the top (top: 0)! Never restore previous scroll on forward links.
     if (!isBackNavigation) {
