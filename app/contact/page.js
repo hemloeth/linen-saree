@@ -17,16 +17,24 @@ export default function ContactPage() {
 
   const [error, setError] = useState("");
 
+  const [reference, setReference] = useState("")
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (isSubmitting) return;
     setError("");
+    if (isSubmitting) return
+    const cleaned = { name: formData.name.trim(), email: formData.email.trim(), phone: formData.phone.trim(), message: formData.message.trim() }
+    if (!cleaned.name || cleaned.message.length < 5) {
+      setError("Please enter your name and at least 5 characters in your message.")
+      return
+    }
     setIsSubmitting(true);
     try {
-      const result = await apiRequest("/api/contact", { method: "POST", body: JSON.stringify(formData) });
+      const result = await apiRequest("/api/contact", { method: "POST", body: JSON.stringify(cleaned) });
       if (!result.success || !result.contactId || result.storeId !== STORE_ID) {
         throw new Error("We could not confirm receipt. Please try again.");
       }
+      setReference(result.contactId);
       setSubmitted(true);
       setFormData({ name: "", phone: "", email: "", message: "" });
     } catch (err) {
@@ -119,10 +127,10 @@ export default function ContactPage() {
               </p>
 
               {submitted ? (
-                <div className="mt-6 rounded-xl bg-pine-50 p-6 text-center text-pine-900">
+                <div role="status" className="mt-6 rounded-xl bg-pine-50 p-6 text-center text-pine-900">
                   <p className="font-semibold">Thank you for reaching out!</p>
                   <p className="mt-1 text-xs text-pine-800">
-                    Your message has been received. Our team will contact you shortly.
+                    We received your message. We’ll reply by email.<br />Reference #{reference}
                   </p>
                 </div>
               ) : (
@@ -133,7 +141,7 @@ export default function ContactPage() {
                     <input
                       type="text"
                       required
-                      value={formData.name}
+                      maxLength={100} value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                       placeholder="e.g. Priya Sharma"
                       className="mt-1.5 h-11 w-full rounded-md border border-hairline bg-linen/30 px-3.5 text-sm text-ink outline-none transition-colors focus:border-pine-900 focus:bg-white"
@@ -142,11 +150,10 @@ export default function ContactPage() {
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-medium text-pine-950">Phone Number</label>
+                      <label className="block text-xs font-medium text-pine-950">Phone (optional)</label>
                       <input
                         type="tel"
-                        required
-                        value={formData.phone}
+                        maxLength={20} value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                         placeholder="+91 98765 43210"
                         className="mt-1.5 h-11 w-full rounded-md border border-hairline bg-linen/30 px-3.5 text-sm text-ink outline-none transition-colors focus:border-pine-900 focus:bg-white"
@@ -157,7 +164,7 @@ export default function ContactPage() {
                       <input
                         type="email"
                         required
-                        value={formData.email}
+                        maxLength={100} value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                         placeholder="you@example.com"
                         className="mt-1.5 h-11 w-full rounded-md border border-hairline bg-linen/30 px-3.5 text-sm text-ink outline-none transition-colors focus:border-pine-900 focus:bg-white"
@@ -170,7 +177,7 @@ export default function ContactPage() {
                     <textarea
                       rows={4}
                       required
-                      value={formData.message}
+                      minLength={5} maxLength={2000} value={formData.message}
                       onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                       placeholder="Tell us what you are looking for or questions about your order..."
                       className="mt-1.5 w-full rounded-md border border-hairline bg-linen/30 p-3.5 text-sm text-ink outline-none transition-colors focus:border-pine-900 focus:bg-white"
@@ -182,7 +189,7 @@ export default function ContactPage() {
                     disabled={isSubmitting}
                     className="h-11 w-full cursor-pointer rounded-md bg-pine-900 font-inter text-xs font-semibold uppercase tracking-wider text-white transition-colors hover:bg-pine-950 disabled:opacity-60"
                   >
-                    {isSubmitting ? "Transmitting..." : "Send Message"}
+                    {isSubmitting ? "Sending…" : "Send Message"}
                   </button>
                 </form>
               )}
